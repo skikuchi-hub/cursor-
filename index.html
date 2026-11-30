@@ -631,7 +631,10 @@ td:first-child{font-family:var(--fs-body)}
 .sh-btn:active{transform:scale(.98)}
 .sh-chips{margin:8px 0 10px;max-height:38vh;overflow:auto}
 .sh-chips .chip[aria-pressed="true"]{outline:2px solid var(--ink)}
-.nosales{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 10px}
+.nosales{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 4px}
+.smode{font-size:11px;color:var(--ink-3);margin:0 0 10px;line-height:1.5}
+.smode b{color:var(--ink-2)}
+.linkish{background:none;border:0;padding:0;color:var(--navy);text-decoration:underline;font-size:11px;font-family:inherit;font-weight:700}
 /* 在庫整理 */
 .stk-top{padding:10px 12px 6px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
 .stk{display:grid;grid-template-columns:1fr auto;gap:3px 10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
@@ -2202,25 +2205,33 @@ function refreshRoomsAfterSync(){
   if (mergeRoomNames()>0){ buildRooms(true); toast("前回の景品名を読み込みました"); }   // 同じ機械のまま force＝R の値を保ったまま画面だけ作り直す
 }
 
-/* 売上は「機械に表示されている累計額」を入力する運用。記録は前回訪問との差分＝今回分。
-   同じ店・同じ機械の直前の記録の累計（cum。無い古い記録は入力値そのもの）を引く。月はまたいでよい
-   （2026-10-23：月初の記録が累計をまるごと今回分にする二重計上を防ぐ）。
-   累計が前回より小さいときはリセットとみなし、入力値をそのまま今回分にする。
-   累計が空（0）で前回がある日は「見ていない」扱い：今回分 0、累計は前回のまま（マイナスの今回分を作らない） */
+/* 売上の入れ方（2026-11-30 依頼⑲）。記録はいつも「今回分」（sAB/sCD/sBox/sales/plays）と「累計」（cum）の両方を持つ。
+   ・既定 count＝「今日数えたお金（今回分）」をそのまま入れる。累計 ＝ 前回の累計 ＋ 入力。今回分 ＝ 入力そのもの（salesMode:"count"、inSales に入力値）。
+     前の記録が直されて前回の累計が変わっても、この記録の今回分は変わらない（累計だけ付け替わる）。
+   ・cum＝「機械の累計で入れる」（メーターを読んだ日。小さなリンクで切り替え）。これまでどおり累計を入れ、前回との差が今回分。
+     累計が前回より小さいときはリセットとみなし、入力値をそのまま今回分にする。古い記録（salesMode なし）はこの扱い。
+   前回＝同じ店・同じ機械の直前の記録（月はまたいでよい。2026-10-23：月初の記録が累計をまるごと今回分にする二重計上を防ぐ）。
+   どちらの入れ方でも、空欄で前回がある日は「見ていない」扱い：今回分 0、累計は前回のまま（マイナスの今回分を作らない）。計算は Apps Script 側が正（applySalesDelta） */
 const cumOf = r => r.cum ? {sAB:num(r.cum.sAB), sCD:num(r.cum.sCD), sBox:num(r.cum.sBox)} : {sAB:num(r.sAB), sCD:num(r.sCD), sBox:num(r.sBox)};
+const salesMode = () => (R && R.salesMode==="cum") ? "cum" : "count";
+const entered = f => !!R && R[f]!==undefined && R[f]!==null && String(R[f]).trim()!=="";   // 「0」も入力済み（空欄と区別する）
 function prevSalesRec(){
   if(!F.store || !F.machine) return null;
   return Store.data.weekly
     .filter(r => r.store===F.store && r.machine===F.machine && beforeEdit(r))
     .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))[0] || null;
 }
-function salesDelta(f){                       // f: "sAB" | "sCD" | "sBox" → {cur, prev, delta, reset}
-  const pr = prevSalesRec(), prev = pr ? cumOf(pr)[f] : 0;
-  if (R && R.noSales) return {cur:prev, prev, delta:0, reset:false, has:!!pr};   // 売上を見ていない日：今回分 0、累計は前回のまま
+function salesDelta(f){                       // f: "sAB" | "sCD" | "sBox" → {cur（累計）, prev（前回の累計）, delta（今回分）, reset, has（前回あり）, blank（空欄）, zero（0 と入力）, mode}
+  const pr = prevSalesRec(), prev = pr ? cumOf(pr)[f] : 0, mode = salesMode();
+  if (R && R.noSales) return {cur:prev, prev, delta:0, reset:false, has:!!pr, mode};   // 売上を見ていない日：今回分 0、累計は前回のまま
   const raw = num(R ? R[f] : 0);
-  if (pr && !(raw>0)) return {cur:prev, prev, delta:0, reset:false, has:true, blank:prev>0};   // 累計が空：前回の累計を引き継ぐ
+  if (mode==="count"){                                                                  // 今日数えたお金：累計 ＝ 前回 ＋ 入力
+    if (!entered(f)) return {cur:prev, prev, delta:0, reset:false, has:!!pr, blank:!!pr && prev>0, mode};   // 空欄：見ていない → 前回の累計を引き継ぐ
+    return {cur:prev+raw, prev, delta:raw, reset:false, has:!!pr, zero:raw===0, mode};
+  }
+  if (pr && !(raw>0)) return {cur:prev, prev, delta:0, reset:false, has:true, blank:prev>0, mode};   // 累計が空：前回の累計を引き継ぐ
   const cur = raw, reset = pr && cur>0 && cur<prev;
-  return {cur, prev, delta: pr ? (reset ? cur : cur-prev) : cur, reset, has:!!pr};
+  return {cur, prev, delta: pr ? (reset ? cur : cur-prev) : cur, reset, has:!!pr, mode};
 }
 function roomPays(rm){                       // 払出＝入力した「取られた数」
   if (rm.taken==="" || rm.taken===undefined || rm.taken===null) return null;
@@ -2241,9 +2252,9 @@ function roomAfter(rm){                      // 補充後：残り ＋ 補充 �
 function resetRooms(keep){
   const t = machineType(F.machine);
   const old = (keep && R && R.type===t) ? R : null;
-  R = { type:t, rooms:ROOMS.map(blankRoom), slots:[], sAB:"", sCD:"", sBox:"", counterBox:"",
-        moveFrom:null, pick:null };                    // moveFrom＝「動かした」の元の枠、pick＝開いている質問カード {i, step}、counterBox＝BOX 機のカウンター
-  if (old){ R.rooms=old.rooms; R.slots=old.slots; R.sAB=old.sAB; R.sCD=old.sCD; R.sBox=old.sBox; R.counterBox=old.counterBox||""; R.noSales=old.noSales;
+  R = { type:t, rooms:ROOMS.map(blankRoom), slots:[], sAB:"", sCD:"", sBox:"", counterBox:"", salesMode:"count",
+        moveFrom:null, pick:null };                    // moveFrom＝「動かした」の元の枠、pick＝開いている質問カード {i, step}、counterBox＝BOX 機のカウンター、salesMode＝売上の入れ方（count＝数えた額／cum＝機械の累計）
+  if (old){ R.rooms=old.rooms; R.slots=old.slots; R.sAB=old.sAB; R.sCD=old.sCD; R.sBox=old.sBox; R.counterBox=old.counterBox||""; R.noSales=old.noSales; R.salesMode=old.salesMode||"count";
             R.moveFrom=old.moveFrom===undefined?null:old.moveFrom; R.pick=null; }
   if (t==="4p"){
     R.rooms.forEach(rm=>{
@@ -2508,27 +2519,27 @@ function buildRooms(force){
   }
   resetRooms(!changed);
   if (changed && !EDIT && DRAFTS[key] && DRAFTS[key].R && DRAFTS[key].R.type===R.type){   // 下書きがあれば戻す
-    const d = DRAFTS[key]; R = Object.assign(R, d.R); $("#memoIn").value = d.memo||""; mergeRoomNames(); toast("入力途中の下書きを戻しました");
+    const d = DRAFTS[key]; R = Object.assign(R, d.R); if (!d.R.salesMode) R.salesMode="cum"; $("#memoIn").value = d.memo||""; mergeRoomNames(); toast("入力途中の下書きを戻しました");   // 11/30 より前の下書きは累計で入れていた
   } else if (changed && !EDIT) { $("#memoIn").value=""; }
   const t=R.type;
   $("#mType").textContent = t==="4p" ? "4人機（A〜Dの4部屋）" : `BOX・鍵式（${R.slots.length}枠）`;
   $("#zhint").innerHTML = (t==="4p"
-    ? `<b>A→B→C→D</b> の順に「取られた数」→ <b>A＋B・C＋D</b> の累計売上。足した・抜いた・入れかえたときだけ、その部屋の<b>「補充・回収・入れ替え」</b>をタップして質問に答える。黄色の枠が「つぎはここ」。`
+    ? `<b>A→B→C→D</b> の順に「取られた数」→ <b>A＋B・C＋D</b> の今日数えた売上（数えたお金をそのまま。前回の累計に足すのはアプリ）。足した・抜いた・入れかえたときだけ、その部屋の<b>「補充・回収・入れ替え」</b>をタップして質問に答える。黄色の枠が「つぎはここ」。`
     : boxEmpty()
-      ? `何も入っていない機械です。<b>景品を入れた枠をタップ</b> → 入れた景品を選ぶ → <b>累計売上</b>。黄色の枠が「つぎはここ」。`
-      : `<b>変わった枠をタップ</b> →「取られた／回収した／動かした」→「何を入れた？」 → <b>累計売上</b>。黄色の枠が「つぎはここ」。`)
+      ? `何も入っていない機械です。<b>景品を入れた枠をタップ</b> → 入れた景品を選ぶ → <b>今日数えた売上</b>（数えたお金をそのまま）。黄色の枠が「つぎはここ」。`
+      : `<b>変わった枠をタップ</b> →「取られた／回収した／動かした」→「何を入れた？」 → <b>今日数えた売上</b>（数えたお金をそのまま）。黄色の枠が「つぎはここ」。`)
     + ` <button type="button" class="qhelp" data-qhelp aria-label="くわしく">？</button><span class="qlong"${isRookie()?"":" hidden"}>`
     + (t==="4p"
-      ? "並びは「Z」の書き順（左上A・右上B・左下C・右下D）。取られた数は機械の払出表示（出ていなければ 0）。景品を足した・抜いた・別の景品に入れかえた部屋は「補充・回収・入れ替え」をタップして、どうしたかを選び、個数を入れるだけです。まちがえたら同じボタンから「元にもどす」。売上は A＋B と C＋D のペアごとに、機械に出ている今月の累計額をそのまま入力すると、前回訪問との差が今回分として記録されます。✎ は景品名の訂正だけで、個数は変わりません。初回は「いま入っている数」が、その部屋の在庫になります。カウンターは任意です。"
-      : "枠の中身は前回のまま出ています。変わった枠をタップすると「どうした？」と聞かれるので、取られた（お客さんが取った＝払出）／回収した（機械から抜いて在庫に戻す）／別の枠に動かした、から選びます。つづけて「何を入れた？」で入れた景品を選べば完了。空きの枠をタップすると、すぐ「何を入れた？」になります。まちがえたら、その枠をもう一度タップして「元にもどす」。過去の記録は「最近の巡回ログ」の ✎ 編集から同じ操作で直せます。")
+      ? "並びは「Z」の書き順（左上A・右上B・左下C・右下D）。取られた数は機械の払出表示（出ていなければ 0）。景品を足した・抜いた・別の景品に入れかえた部屋は「補充・回収・入れ替え」をタップして、どうしたかを選び、個数を入れるだけです。まちがえたら同じボタンから「元にもどす」。売上は A＋B と C＋D のペアごとに、機械から取り出して数えたお金をそのまま入力します。前回の累計に足すのはアプリがやり、欄の下に「前回累計 ＋ 今日 ＝ 累計」と出ます（集金のあとも 0 からではなく、数えた額をそのまま）。機械のメーター（累計）を読んだ日だけ、売上欄の下の「機械の累計で入れる」に切り替えると、累計を入れて前回との差が今回分になります。✎ は景品名の訂正だけで、個数は変わりません。初回は「いま入っている数」が、その部屋の在庫になります。カウンターは任意です。"
+      : "枠の中身は前回のまま出ています。変わった枠をタップすると「どうした？」と聞かれるので、取られた（お客さんが取った＝払出）／回収した（機械から抜いて在庫に戻す）／別の枠に動かした、から選びます。つづけて「何を入れた？」で入れた景品を選べば完了。空きの枠をタップすると、すぐ「何を入れた？」になります。まちがえたら、その枠をもう一度タップして「元にもどす」。売上は機械から取り出して数えたお金をそのまま入力します（前回の累計に足すのはアプリ。メーターを読んだ日だけ「機械の累計で入れる」に切り替え）。過去の記録は「最近の巡回ログ」の ✎ 編集から同じ操作で直せます。")
     + `</span>`;
 
   if (t==="4p"){
     grid.innerHTML = PAIRS.map(([a,b,f])=>`
       <div class="zgrid">${R.rooms.filter(rm=>rm.k===a||rm.k===b).map(roomCell).join("")}</div>
       <div class="pair">
-        <span class="pk">${a}＋${b} 累計売上</span>
-        <input class="yen" type="text" inputmode="numeric" maxlength="8" data-f="${f}" placeholder="0" aria-label="${a}と${b}の合算売上金額">
+        <span class="pk" data-pk="${f}">${a}＋${b} ${salesLabel()}</span>
+        <input class="yen" type="text" inputmode="numeric" maxlength="8" data-f="${f}" placeholder="0" aria-label="${a}と${b}の${salesLabel()}">
         <span class="u">円</span><span class="pp" data-p="${f}"></span>
       </div>`).join("") + noSalesRow();
     setVal('[data-f="sAB"]', R.sAB); setVal('[data-f="sCD"]', R.sCD);
@@ -2546,8 +2557,8 @@ function buildRooms(force){
         <span class="u"></span><span class="pp" data-p="counterBox"></span>
       </div>
       <div class="pair">
-        <span class="pk">累計売上</span>
-        <input class="yen" type="text" inputmode="numeric" maxlength="8" data-f="sBox" placeholder="0" aria-label="今月の累計売上金額">
+        <span class="pk" data-pk="sBox">${salesLabel()}</span>
+        <input class="yen" type="text" inputmode="numeric" maxlength="8" data-f="sBox" placeholder="0" aria-label="${salesLabel()}">
         <span class="u">円</span><span class="pp" data-p="sBox"></span>
       </div>
       ${noSalesRow()}
@@ -2568,9 +2579,19 @@ function buildRooms(force){
   updateDerived();
 }
 /* 「売上は見ていない（補充だけ）」：売上欄を使わず、今回分 0 円・累計は前回のままで保存できる */
-const noSalesRow = () => `<div class="nosales"><button type="button" class="chip mini" data-act="nosales" aria-pressed="${!!(R&&R.noSales)}">💴 売上は見ていない（補充だけ）</button><span class="hint" style="margin:0">お金を数えない日はこれを押すと、売上なしで保存できます</span></div>`;
+const salesLabel = () => salesMode()==="cum" ? "累計売上（機械の表示）" : "今日数えた売上";
+const noSalesRow = () => `<div class="nosales"><button type="button" class="chip mini" data-act="nosales" aria-pressed="${!!(R&&R.noSales)}">💴 売上は見ていない（補充だけ）</button><span class="hint" style="margin:0">お金を数えない日はこれを押すと、売上なしで保存できます</span></div>
+  <div class="smode">${salesMode()==="cum"
+    ? `いま：<b>機械の累計</b>で入れる（前回との差が今回分）。<button type="button" class="linkish" data-act="salesmode">数えたお金で入れる</button>`
+    : `数えたお金をそのまま入れる（足し算はアプリ）。メーターを読んだ日は <button type="button" class="linkish" data-act="salesmode">機械の累計で入れる</button>`}</div>`;
+function applySalesMode(){                     // 売上欄のラベルと切り替えリンクを、いまの入れ方に合わせる（欄は作り直さない）
+  if (!R) return;
+  $$("#roomGrid [data-pk]").forEach(el=>{ const f=el.dataset.pk; el.textContent = f==="sBox" ? salesLabel() : `${f==="sAB"?"A＋B":"C＋D"} ${salesLabel()}`; });
+  const row = $("#roomGrid .smode"); if (row){ const tmp=document.createElement("div"); tmp.innerHTML=noSalesRow(); row.replaceWith(tmp.querySelector(".smode")); }
+}
 function applyNoSales(){
   if (!R) return;
+  applySalesMode();
   const on = !!R.noSales;
   $$("#roomGrid .pair:not(.ctr)").forEach(p=>p.classList.toggle("off", on));
   $$("#roomGrid .pair:not(.ctr) input").forEach(i=>i.disabled=on);
@@ -2851,6 +2872,12 @@ function onRoomClick(e){
     drawSlots(); return updateDerived();
   }
   if (a==="sh-cancelmove"){ R.moveFrom=null; drawSlots(); return; }
+  if (a==="salesmode"){                                           // 数えたお金 ⇄ 機械の累計。入れ方が違うので売上欄は空にする
+    R.salesMode = salesMode()==="cum" ? "count" : "cum";
+    R.sAB=""; R.sCD=""; R.sBox=""; $$("#roomGrid .pair:not(.ctr) input").forEach(i=>i.value="");
+    applySalesMode(); saveDraft(); updateDerived();
+    toast(R.salesMode==="cum" ? "機械に表示されている累計をそのまま入れてください（前回との差が今回分）" : "今日数えたお金をそのまま入れてください（前回の累計に足すのはアプリ）"); return;
+  }
   if (a==="nosales"){
     R.noSales = !R.noSales;
     if (R.noSales){ R.sAB=""; R.sCD=""; R.sBox=""; $$("#roomGrid .pair input").forEach(i=>i.value=""); }
@@ -2898,7 +2925,7 @@ function onRoomInput(e){
     const prevD = k ? (rm0 ? rm0[f] : "") : R[f];
     if (redirectTyped(el, prevD===undefined||prevD===null ? "" : String(prevD).replace(/[^\d.]/g,""))) return;
   }
-  if (f==="sAB" || f==="sCD" || f==="sBox"){                     // 累計売上は数字 6 桁まで（99 万円）。3 桁区切りで表示して桁ミスに気づきやすく
+  if (f==="sAB" || f==="sCD" || f==="sBox"){                     // 売上（数えた額／累計）は数字 6 桁まで（99 万円）。3 桁区切りで表示して桁ミスに気づきやすく
     const raw = String(el.value).replace(/[^\d]/g,"");
     const digits = raw.slice(0,6);
     if (raw.length>6) toast("売上は 6 桁（99万円）までです");
@@ -3012,6 +3039,15 @@ function updateDerived(){
   ["sAB","sCD","sBox"].forEach(f=>{
     const el=document.querySelector(`#roomGrid [data-p="${f}"]`); if (!el) return;
     const d = salesDelta(f);
+    if (d.mode==="count"){                                        // 今日数えたお金：前回累計 ＋ 今日 ＝ 累計
+      if (R.noSales) { el.textContent = ""; return; }
+      if (d.blank) { el.textContent = `前回までの累計 ${yen(d.prev)}円。今日数えたお金を入れる（空欄のままなら「見ていない」扱い：今回分 0円、累計は前回のまま）`; return; }
+      if (!entered(f)) { el.textContent = d.has ? `前回までの累計 ${yen(d.prev)}円。今日数えたお金を入れる` : "初回：今日数えたお金を入れる（これが累計のスタート）"; return; }
+      el.textContent = !d.has ? `初回：今回分 ${yen(d.delta)}円＝累計 ${yen(d.cur)}円（${Math.round(d.delta/PLAY_PRICE)}プレイ）`
+        : d.zero ? `前回累計 ${yen(d.prev)}円 ＋ 今日 0円 ＝ 累計 ${yen(d.cur)}円（今回分 0円）`
+        : `前回累計 ${yen(d.prev)}円 ＋ 今日 ${yen(d.delta)}円 ＝ 累計 ${yen(d.cur)}円（${Math.round(d.delta/PLAY_PRICE)}プレイ）`;
+      return;
+    }
     if (d.blank) { el.textContent = `未入力：前回の累計 ${yen(d.prev)}円 のまま（今回分 0円）で記録されます。機械の累計を見たなら入れる`; return; }
     if (!(d.cur>0)) { el.textContent = d.has ? `前回までの累計 ${yen(d.prev)}円` : ""; return; }
     el.textContent = !d.has ? `今月初回：今回分 ${yen(d.delta)}円＝${Math.round(d.delta/PLAY_PRICE)}プレイ`
@@ -3131,16 +3167,19 @@ function updateReadouts(){
   const t = totals();
   const noSales = !!(R && R.noSales);
   // 累計を入れたが前回と同じ金額（今回分 0 円）でも保存できる。売上が 1 日動かない機械もある（2026-10-16 石原さん：下山門カリーノが確定できない）
-  const sameAsPrev = !!(R && !noSales && t.sales===0 && (R.type==="box" ? ["sBox"] : ["sAB","sCD"]).some(f=>{ const d=salesDelta(f); return d.has && !d.blank && d.cur>0 && d.cur===d.prev; }));
+  // 数えたお金で「0」と入れた日も同じ（今回分 0 円。2026-11-30）
+  const sameAsPrev = !!(R && !noSales && t.sales===0 && (R.type==="box" ? ["sBox"] : ["sAB","sCD"]).some(f=>{ const d=salesDelta(f); return d.mode==="count" ? d.zero : (d.has && !d.blank && d.cur>0 && d.cur===d.prev); }));
   const ok = F.store && F.machine && (t.sales>0 || noSales || sameAsPrev);
   $("#saveLog").disabled = !ok;
   const missing = [];
   if (!F.store) missing.push("①で店舗を選ぶ");
   else if (!F.machine) missing.push("①で機械を選ぶ");
-  if (F.machine && !(t.sales>0) && !noSales) missing.push(R && R.type==="4p" ? "②の A＋B・C＋D の累計売上に、機械に表示されている累計をそのまま入れる。売上を見ない日は「売上は見ていない（補充だけ）」を押す" : "②の累計売上に、機械に表示されている累計をそのまま入れる。売上を見ない日は「売上は見ていない（補充だけ）」を押す");
+  if (F.machine && !(t.sales>0) && !noSales) missing.push(salesMode()==="cum"
+    ? (R && R.type==="4p" ? "②の A＋B・C＋D の累計売上に、機械に表示されている累計をそのまま入れる。売上を見ない日は「売上は見ていない（補充だけ）」を押す" : "②の累計売上に、機械に表示されている累計をそのまま入れる。売上を見ない日は「売上は見ていない（補充だけ）」を押す")
+    : (R && R.type==="4p" ? "②の A＋B・C＋D に、今日数えたお金をそのまま入れる（足し算はアプリ）。売上を見ない日は「売上は見ていない（補充だけ）」を押す" : "②に、今日数えたお金をそのまま入れる（足し算はアプリ）。売上を見ない日は「売上は見ていない（補充だけ）」を押す"));
   $("#saveNote").textContent = ok
     ? (noSales ? `${F.store}／${F.machine}／${jpDate(F.week)} 訪問　補充だけ（売上なし）として保存します`
-       : sameAsPrev ? `${F.store}／${F.machine}／${jpDate(F.week)} 訪問　累計が前回と同じなので 今回分 0円＝0プレイ として保存します`
+       : sameAsPrev ? `${F.store}／${F.machine}／${jpDate(F.week)} 訪問　${salesMode()==="cum" ? "累計が前回と同じなので " : "今日 0 円なので "}今回分 0円＝0プレイ として保存します`
                : `${F.store}／${F.machine}／${jpDate(F.week)} 訪問　今回分の売上${yen(t.sales)}円＝${t.plays}プレイ として保存します`)
     : (missing.length===1 && missing[0]==="①で機械を選ぶ") ? "巡回を報告：機械タイプごとに押す"
     : (F.machine && R && R.type==="4p") ? ""
@@ -3507,14 +3546,14 @@ function guideTarget(){
         return {sec:2, el: bt, cell:rm.k, txt:`${rm.k} の入れ替えの続き（タップして、新しい景品と入れた数）`};
       }
     }
-    if (R.sAB==="" && !R.noSales) { const el=$('#roomGrid [data-f="sAB"]'); return {sec:2, el: el && el.closest(".pair"), focus:el, txt:"A＋B の累計売上（機械の表示どおり）"}; }
-    if (R.sCD==="" && !R.noSales) { const el=$('#roomGrid [data-f="sCD"]'); return {sec:2, el: el && el.closest(".pair"), focus:el, txt:"C＋D の累計売上（機械の表示どおり）"}; }
+    if (R.sAB==="" && !R.noSales) { const el=$('#roomGrid [data-f="sAB"]'); return {sec:2, el: el && el.closest(".pair"), focus:el, txt: salesMode()==="cum" ? "A＋B の累計売上（機械の表示どおり）" : "A＋B の今日数えた売上（数えたお金をそのまま）"}; }
+    if (R.sCD==="" && !R.noSales) { const el=$('#roomGrid [data-f="sCD"]'); return {sec:2, el: el && el.closest(".pair"), focus:el, txt: salesMode()==="cum" ? "C＋D の累計売上（機械の表示どおり）" : "C＋D の今日数えた売上（数えたお金をそのまま）"}; }
   } else {
     if (!GUIDE.skip.slots && !R.slots.some(slotChanged)){
       if (boxEmpty()) return {sec:2, el:$("#slotGrid"), txt:"景品を入れた枠をタップ → 入れた景品を選ぶ", skip:"slots"};
       return {sec:2, el:$("#slotGrid"), txt:"変わった枠をタップ →「取られた」→ 入れた景品を選ぶ", skip:"slots"};
     }
-    if (R.sBox==="" && !R.noSales) { const el=$('#roomGrid [data-f="sBox"]'); return {sec:2, el: el && el.closest(".pair"), focus:el, txt:"累計売上（機械の表示どおり）"}; }
+    if (R.sBox==="" && !R.noSales) { const el=$('#roomGrid [data-f="sBox"]'); return {sec:2, el: el && el.closest(".pair"), focus:el, txt: salesMode()==="cum" ? "累計売上（機械の表示どおり）" : "今日数えた売上（数えたお金をそのまま）"}; }
   }
   if (!PHOTOS.some(p=>p.kind==="after") && !GUIDE.skip.after && !PHOTO_SKIP.after) return {sec:2, el:pf("after"), txt:"補充後の写真をとる（1枚）", skip:"after"};
   return {sec:3, el:$("#saveLog"), nob:true, txt:"「巡回を報告」を押す（内容の確認が出ます）"};
@@ -3621,7 +3660,10 @@ function visitSummaryHtml(warns){
         const f=Object.keys(rf).map(n=>`${esc(n)}×${rf[n]}${(rq[n]||0)!==rf[n]?`<b>（計 ${rq[n]||0}こ）</b>`:""}`).join("、");
         const rt=R.slots.filter(sl=>sl.ret&&sl.prize); const mv=R.slots.filter(sl=>slotMoved(sl)||slotGone(sl)).length;
         return `<tr><td class="k">取られた</td><td colspan="2">${out.length?out.map(sl=>`${sl.i}番 ${esc(sl.prize||"")}${slotSet(sl)>1?`<b>（${slotSet(sl)}こ入り）</b>`:""}`).join("、"):"<span class=\"dim\">なし</span>"}</td></tr><tr><td class="k">入れた</td><td colspan="2">${f||"<span class=\"dim\">なし</span>"}</td></tr>${rt.length?`<tr><td class="k">回収</td><td colspan="2">${rt.map(sl=>`${sl.i}番 ${esc(sl.prize)}`).join("、")}（在庫に戻す）</td></tr>`:""}${mv?`<tr><td class="k">動かした</td><td colspan="2">${mv} 枠</td></tr>`:""}`; })();
-  const sales = R.noSales ? `<tr><td class="k">売上</td><td colspan="2">見ていない（補充だけ）。累計は前回のまま</td></tr>` : ["sAB","sCD","sBox"].filter(f=> R.type==="4p" ? f!=="sBox" : f==="sBox").map(f=>{ const d=salesDelta(f); return `<tr><td class="k">${FN[f]}</td><td>累計 ${yen(d.cur)}円${d.has?`（前回 ${yen(d.prev)}円）`:""}</td><td>今回分 <b>${yen(d.delta)}円</b>${d.reset?' <span class="warn">リセット扱い</span>':""}</td></tr>`; }).join("");
+  const sales = R.noSales ? `<tr><td class="k">売上</td><td colspan="2">見ていない（補充だけ）。累計は前回のまま</td></tr>` : ["sAB","sCD","sBox"].filter(f=> R.type==="4p" ? f!=="sBox" : f==="sBox").map(f=>{ const d=salesDelta(f);
+    return d.mode==="count"
+      ? `<tr><td class="k">${FN[f]}</td><td>今日数えた <b>${yen(d.delta)}円</b>${d.blank?' <span class="dim">（空欄＝見ていない）</span>':""}</td><td>${d.has?`前回累計 ${yen(d.prev)}円 ＋ ${yen(d.delta)}円 ＝ `:"初回　"}累計 ${yen(d.cur)}円</td></tr>`
+      : `<tr><td class="k">${FN[f]}</td><td>累計 ${yen(d.cur)}円${d.has?`（前回 ${yen(d.prev)}円）`:""}</td><td>今回分 <b>${yen(d.delta)}円</b>${d.reset?' <span class="warn">リセット扱い</span>':""}</td></tr>`; }).join("");
   const nB=PHOTOS.filter(p=>p.kind==="before").length, nA=PHOTOS.filter(p=>p.kind==="after").length;
   const when = `${jpDate(F.week)} ${$("#timeIn").value || nowHM()}`;
   return `<div class="cf-h">${esc(F.store)}　<span>${esc(F.machine)}</span></div>
@@ -3675,10 +3717,15 @@ function validateVisit(){
     if (PHOTO_SKIP[k]) ask.push(`${PHOTO_KINDS[k]}の写真なし（撮り忘れ）として記録します`);
     else block.push(`${PHOTO_KINDS[k]}の写真がありません。撮れなかったときは、写真ボタンの下の「撮り忘れた」を押してください`);
   });
-  // 累計が前回より少ない＝リセット扱い。「今回分」を入れてしまったミスが多い
-  ["sAB","sCD","sBox"].forEach(f=>{ const d=salesDelta(f); if (d.reset) ask.push(`${FN[f]} の累計 ${yen(d.cur)}円 が前回 ${yen(d.prev)}円 より少ない。機械がリセットされていなければ、累計ではなく今回分を入れていませんか？`);
+  // 機械の累計で入れたとき：累計が前回より少ない＝リセット扱い（「今回分」を入れてしまったミスが多い）。数えたお金で入れたときはリセットも「前回と同じ」も無い
+  ["sAB","sCD","sBox"].forEach(f=>{ const d=salesDelta(f); const mine = R && (R.type==="box" ? f==="sBox" : f!=="sBox");
+    if (d.mode==="count"){
+      if (d.blank && !(R && R.noSales) && mine) ask.push(`${FN[f]} が空です。見ていない扱い（今回分 0円、累計は前回の ${yen(d.prev)}円 のまま）として記録します。数えたお金があれば入れてください`);
+      return;
+    }
+    if (d.reset) ask.push(`${FN[f]} の累計 ${yen(d.cur)}円 が前回 ${yen(d.prev)}円 より少ない。機械がリセットされていなければ、累計ではなく今回分を入れていませんか？（数えたお金なら「数えたお金で入れる」に戻す）`);
     else if (d.has && !d.blank && d.cur>0 && d.cur===d.prev && !(R && R.noSales)) ask.push(`${FN[f]} の累計 ${yen(d.cur)}円 が前回と同じです。売上が動いていなければ 今回分 0円 で OK`);
-    else if (d.blank && !(R && R.noSales) && (R && (R.type==="box" ? f==="sBox" : f!=="sBox"))) ask.push(`${FN[f]} の累計が空です。前回の ${yen(d.prev)}円 のまま（今回分 0円）として記録します。機械の累計を見たなら入れてください`); });
+    else if (d.blank && !(R && R.noSales) && mine) ask.push(`${FN[f]} の累計が空です。前回の ${yen(d.prev)}円 のまま（今回分 0円）として記録します。機械の累計を見たなら入れてください`); });
   // 同じ日に同じ機械の記録（新規保存のときは saveLog で「前の記録を直す／2 回目／やめる」を先に選ぶ）
   const dup = (Store.data.weekly||[]).find(r=>r.store===F.store && r.machine===F.machine && r.week===F.week && !(EDIT && r.id===EDIT.id));
   if (dup) ask.push(`${jpDate(F.week)} の ${F.machine} はすでに記録があります（${staffOf(dup)}）。同じ日の 2 回目の訪問ですか？`);
@@ -3739,6 +3786,7 @@ function validateVisit(){
   return {block, ask};
 }
 const SALES_SANITY = 100000;      // 1回の訪問でこれを超える「今回分」は、累計の入力ミス（桁違い・カウンター値の誤入力）の可能性が高い
+const sameZero = () => !!R && (R.type==="box" ? ["sBox"] : ["sAB","sCD"]).some(f=>salesDelta(f).zero);
 async function saveLog(){
   const t = totals();
   if (!F.store || !F.machine || $("#saveLog").disabled) return;   // 押せる条件は updateReadouts と同じ（前回と同じ累計＝今回分 0 円も可）
@@ -3767,9 +3815,12 @@ async function saveLog(){
   const warns = v.ask.slice();
   if (t.sales > SALES_SANITY){
     const big = ["sAB","sCD","sBox"].map(f=>({f, d:salesDelta(f)})).filter(x=>x.d.delta>SALES_SANITY);
-    warns.unshift(`今回分の売上が ${yen(t.sales)}円。` + big.map(x=>`${FN[x.f]} 累計 ${yen(x.d.cur)}円（前回 ${yen(x.d.prev)}円）`).join("、") + "。累計の入力ミス（桁が多い・カウンターの数字を入れた）ではありませんか？");
+    warns.unshift(salesMode()==="cum"
+      ? `今回分の売上が ${yen(t.sales)}円。` + big.map(x=>`${FN[x.f]} 累計 ${yen(x.d.cur)}円（前回 ${yen(x.d.prev)}円）`).join("、") + "。累計の入力ミス（桁が多い・カウンターの数字を入れた）ではありませんか？"
+      : `今日数えた売上が ${yen(t.sales)}円。` + big.map(x=>`${FN[x.f]} ${yen(x.d.delta)}円`).join("、") + "。1 回の訪問にしては大きすぎます。桁が多い・累計を入れていませんか？（機械の累計を入れるなら「機械の累計で入れる」に切り替え）");
   }
   if (R.noSales) warns.push("売上は見ていない（補充だけ）として保存します。売上 0 円、累計は前回のまま");
+  if (!R.noSales && salesMode()==="count" && t.sales===0 && sameZero()) warns.push("今日の売上は 0 円として保存します（累計は前回のまま）");
   if (!$("#timeIn").value) $("#timeIn").value = nowHM();                       // 時刻は保存時の「いま」
   if (!(await confirmSheet(visitSummaryHtml(warns), EDIT ? "修正を保存する" : "保存する", isRookie() ? {title:"この内容で保存します（新人案内：店舗・機械・写真・数を一つずつ確かめてから）"} : undefined))) return;
   const rooms = R.type==="4p" ? R.rooms.map(rm=>({
@@ -3784,8 +3835,10 @@ async function saveLog(){
   const rec = {
     week:F.week, store:F.store, machine:F.machine, mtype:R.type,
     rooms, slots,
-    sAB:salesDelta("sAB").delta, sCD:salesDelta("sCD").delta, sBox:salesDelta("sBox").delta,   // 今回分（前回累計との差）
-    cum:{sAB:salesDelta("sAB").cur, sCD:salesDelta("sCD").cur, sBox:salesDelta("sBox").cur},   // 入力した今月の累計（補充だけの日は前回の累計をそのまま引き継ぐ）
+    sAB:salesDelta("sAB").delta, sCD:salesDelta("sCD").delta, sBox:salesDelta("sBox").delta,   // 今回分（数えた額そのもの／累計で入れたときは前回累計との差）
+    cum:{sAB:salesDelta("sAB").cur, sCD:salesDelta("sCD").cur, sBox:salesDelta("sBox").cur},   // 累計（数えた額なら 前回累計＋入力。補充だけ・空欄の日は前回の累計をそのまま引き継ぐ）
+    salesMode: salesMode(),                                                                      // count＝今日数えたお金で入れた／cum＝機械の累計で入れた（2026-11-30）
+    inSales: salesMode()==="count" ? {sAB: entered("sAB")?num(R.sAB):"", sCD: entered("sCD")?num(R.sCD):"", sBox: entered("sBox")?num(R.sBox):""} : undefined,   // 入力そのもの（サーバーはこれを今回分として累計を付け直す）
     prevId:(prevSalesRec()||{}).id||"",
     sales:t.sales, plays:t.plays,
     noSales: !!R.noSales,                                                                        // 売上を見ていない（補充だけ）
@@ -3859,10 +3912,16 @@ function startEdit(id){
   setWeek(r.week);                                   // 店舗・機械・日付でフォームを作り直す
   renderStoreRow(); renderMachineRow(); buildRooms(true);
   if (R){
-    const cum=cumOf(r); R.sAB=cum.sAB||""; R.sCD=cum.sCD||""; R.sBox=cum.sBox||"";   // 入力欄は累計
+    const cum=cumOf(r);
+    if (r.salesMode==="count"){                                   // 数えたお金で入れた記録：入力欄は今回分（入力そのもの）。累計は保存時に前回から付け直す
+      R.salesMode="count"; const inS = r.inSales || {sAB:r.sAB, sCD:r.sCD, sBox:r.sBox};
+      ["sAB","sCD","sBox"].forEach(f=>{ const v=inS[f]; R[f] = (v===""||v===undefined||v===null) ? "" : String(num(v)); });
+    } else {                                                      // 機械の累計で入れた記録（11/30 より前の記録もこちら）：入力欄は累計。触らなければ数字は変わらない
+      R.salesMode="cum"; R.sAB=cum.sAB||""; R.sCD=cum.sCD||""; R.sBox=cum.sBox||"";
+    }
     R.noSales = !!r.noSales;
     if (R.type==="box") R.counterBox = (r.counter===undefined||r.counter===null) ? "" : r.counter;
-    if (!cum.sAB && !cum.sCD && !cum.sBox && num(r.sales)>0){ if (R.type==="box") R.sBox=num(r.sales); else R.sAB=num(r.sales); }   // 旧データ（合計だけ）の救済
+    if (R.salesMode==="cum" && !cum.sAB && !cum.sCD && !cum.sBox && num(r.sales)>0){ if (R.type==="box") R.sBox=num(r.sales); else R.sAB=num(r.sales); }   // 旧データ（合計だけ）の救済
     if (R.type==="4p"){
       (r.rooms||[]).forEach(x=>{ const rm=R.rooms.find(y=>y.k===x.k); if(!rm) return;
         rm.counter = x.counter===undefined||x.counter===null ? "" : x.counter;
@@ -3904,6 +3963,10 @@ function cancelEdit(){
    担当者には自分の記録だけ、管理者には全員分（担当者名つき）。直近 45 日の記録だけ見る */
 const ISSUE_DAYS = 45;
 function expectedSales(r, all){                    // 記録の累計と「本当の前回」から今回分を計算し直す（サーバーと同じ規則）
+  if (r.salesMode==="count"){                       // 数えたお金で入れた記録：今回分＝入力そのもの（前回が変わっても変わらない）
+    const inS = r.inSales || {sAB:r.sAB, sCD:r.sCD, sBox:r.sBox}, box0 = r.mtype==="box" || (r.slots||[]).length>0;
+    return box0 ? num(inS.sBox) : num(inS.sAB)+num(inS.sCD);
+  }
   const cum = cumOf(r);
   const prev = all.filter(o=>o.id!==r.id && o.store===r.store && o.machine===r.machine && String(o.createdAt||"")<String(r.createdAt||""))
     .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))[0];
@@ -4069,7 +4132,7 @@ function openCollectSheet(){
   const inp = (i,f,v) => `<input type="text" inputmode="numeric" data-i="${i}" data-f="${f}" value="${v===""?"":v}" placeholder="0">`;
   ov.innerHTML = `<div class="cf-card sh-card" role="dialog" aria-modal="true">
     <div class="sh-q">💰 ${esc(store)} の集金</div>
-    <div class="sh-sub">${lc ? `前回の集金 ${jpDate(lc.date)} ${esc(lc.time||"")}（${yen(num(lc.total))}円）` : "初回の集金です。「前回」には、前回集金したときの機械の累計を入れてください（分からなければ 0）"}<br>機械に表示されている累計を「今回」に入れる（直近の巡回で入れた累計を先に入れてあります）。集金額＝今回−前回</div>
+    <div class="sh-sub">${lc ? `前回の集金 ${jpDate(lc.date)} ${esc(lc.time||"")}（${yen(num(lc.total))}円）` : "初回の集金です。「前回」には、前回集金したときの機械の累計を入れてください（分からなければ 0）"}<br>機械に表示されている累計を「今回」に入れる（直近の巡回までの累計＝前回の累計に数えた額を足した計算値 を先に入れてあります。機械の表示と違えば直す）。集金額＝今回−前回</div>
     <table class="cf-t col-t"><tr><td class="k"></td><td><span class="lb">前回の集金時の累計</span></td><td><span class="lb">今回の累計（機械の表示）</span></td><td class="s"><span class="lb">集金額</span></td></tr>
     ${rows.map((r,i)=>`<tr><td class="k">${esc(r.machine)}<small>${r.label}${r.lastWeek?`　巡回 ${jpDate(r.lastWeek)}`:"　記録なし"}</small></td><td>${inp(i,"prev",r.prev)}</td><td>${inp(i,"cur",r.cur)}</td><td class="s" id="cs${i}"></td></tr>`).join("")}</table>
     <div class="cf-tot">集金額（確定する売上） <b id="colTotal">0円</b><div class="cf-memo">巡回記録の今回分の合計（参考）：${yen(since)}円 ${lc?`（${jpDate(lc.date)} の集金より後の記録）`:""}</div></div>

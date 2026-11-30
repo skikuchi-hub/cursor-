@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-11-28a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-11-30a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -221,11 +221,13 @@ function addDoc(me, col, rec) {
   return { ok: true, rec: rec };
 }
 
-/* ===================== 売上：累計入力 → 今回分（差分） =====================
-   アプリは機械に出ている「今月の累計売上」を入力する運用。記録では
-   sAB/sCD/sBox/sales/plays に「前回訪問との差分（今回分）」を、cum に入力した累計を持つ。
-   前回＝同じ店・同じ機械・同じ月（訪問日の月）で、作成時刻がこの記録より前の直近の記録。
-   古い記録（cum なし）は入力値を累計とみなす。累計が前回より小さいときはリセット扱いで入力値をそのまま今回分にする */
+/* ===================== 売上：今回分と累計 =====================
+   記録は sAB/sCD/sBox/sales/plays に「今回分」、cum に「累計」、prevId に前回の記録 ID を持つ。
+   ・salesMode:"count"（2026-11-30 依頼⑲。アプリの既定）：スタッフが「今日数えたお金」を入れた記録。inSales に入力そのもの。
+     今回分 ＝ 入力そのもの、累計 ＝ 前回の累計 ＋ 今回分。前の記録が直されて前回の累計が変わっても今回分は変わらない（累計だけ付け替える）。
+   ・それ以外（salesMode:"cum"、または 11/30 より前の記録）：機械に出ている累計を入れた記録。今回分 ＝ 累計 − 前回の累計。
+     古い記録（cum なし）は入力値を累計とみなす。累計が前回より小さいときはリセット扱いで入力値をそのまま今回分にする。
+   前回＝同じ店・同じ機械で、作成時刻がこの記録より前の直近の記録（月をまたいでよい） */
 var PLAY_PRICE = 100;
 function cumOf(r) { var c = r && r.cum; return c ? { sAB: num(c.sAB), sCD: num(c.sCD), sBox: num(c.sBox) } : { sAB: num(r && r.sAB), sCD: num(r && r.sCD), sBox: num(r && r.sBox) }; }
 function applySalesDelta(rec, allWeekly) {
@@ -240,6 +242,19 @@ function applySalesDelta(rec, allWeekly) {
   if (rec.noSales) {
     rec.sAB = 0; rec.sCD = 0; rec.sBox = 0; rec.sales = 0; rec.plays = 0;
     rec.cum = { sAB: pc.sAB, sCD: pc.sCD, sBox: pc.sBox }; rec.prevId = prev ? prev.id : "";
+    return rec;
+  }
+  // 「今日数えたお金（今回分）」で入れた記録（salesMode:"count"。2026-11-30 依頼⑲）：今回分＝入力そのもの、累計＝前回の累計＋今回分。空欄は 0（見ていない＝累計は前回のまま）
+  if (rec.salesMode === "count") {
+    var inS = rec.inSales || { sAB: rec.sAB, sCD: rec.sCD, sBox: rec.sBox };
+    function c(f) { var v = inS[f]; v = (v === "" || v === null || v === undefined) ? 0 : num(v); if (v < 0) throw new Error("今日数えた売上がマイナス（" + f + " " + v + "）です。保存しませんでした"); return v; }
+    rec.sAB = c("sAB"); rec.sCD = c("sCD"); rec.sBox = c("sBox");
+    if (rec.mtype === "box") { rec.sAB = 0; rec.sCD = 0; } else { rec.sBox = 0; }
+    rec.inSales = { sAB: inS.sAB === undefined ? "" : inS.sAB, sCD: inS.sCD === undefined ? "" : inS.sCD, sBox: inS.sBox === undefined ? "" : inS.sBox };
+    rec.sales = rec.mtype === "box" ? rec.sBox : rec.sAB + rec.sCD;
+    if (rec.sales > 1000000) throw new Error("今回分の売上が " + Math.round(rec.sales).toLocaleString("ja-JP") + " 円になります。入力ミス（桁違い）の可能性が高いので保存しませんでした。金額を確認してください");
+    rec.plays = Math.round(rec.sales / PLAY_PRICE);
+    rec.cum = { sAB: pc.sAB + rec.sAB, sCD: pc.sCD + rec.sCD, sBox: pc.sBox + rec.sBox }; rec.prevId = prev ? prev.id : "";
     return rec;
   }
   // 累計が空（0）のときは「見ていない」扱い：今回分 0、累計は前回のまま（マイナスの今回分を作らない）。累計が前回より小さいときは機械のリセット扱い
