@@ -4193,8 +4193,9 @@ function renderCollectList(){
   }).join("");
 }
 
+let LOG_SHOW = 14;                            // 最近の巡回ログに出す件数。「もっと見る」で 14 件ずつ増える（2026-11-30 柳瀬さん「24 日の巡回ログが見られない」：1 日 4 件以上あると 14 件では 3〜4 日分しか出なかった）
 function renderLogList(){
-  const rows = Store.rows("weekly").slice(0,14);
+  const all = Store.rows("weekly"), rows = all.slice(0,LOG_SHOW);
   $("#logCt").textContent = Store.data.weekly.length+"件";
   const el=$("#logList");
   if(!rows.length){ el.innerHTML=`<div class="empty"><b>🕹️</b>まだログがありません。<br>上のフォームで最初の1件をキャッチしましょう。</div>`; return; }
@@ -4227,8 +4228,9 @@ function renderLogList(){
       </div>
       ${r.source==="sheet"?"":delBtn("weekly",r)}
     </div>`;
-  }).join("");
+  }).join("") + (all.length>rows.length ? `<div style="text-align:center;margin:8px 0"><button type="button" class="chip ghost" id="logMore">もっと見る（あと ${all.length-rows.length} 件・${jpDate(all[rows.length].week)} 以前）</button></div>` : "");
 }
+document.addEventListener("click", e=>{ const b=e.target.closest("#logMore"); if(!b) return; LOG_SHOW += 14; renderLogList(); });
 
 /* ===================== 景品マスタ ===================== */
 const PZ_RATES = [15,20,25,30,35,40,45,50,55,60,70,80,90,100];   // 狙う原価率（％）
