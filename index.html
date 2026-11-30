@@ -3781,9 +3781,35 @@ function validateVisit(){
     const t0 = totals();
     if (t0.sales>0 && !R.slots.some(sl=>sl.out)) ask.push(`売上 ${yen(t0.sales)}円 がありますが「出た枠」が 1 つも選ばれていません。本当に 1 個も出ていませんか？（出た枠は「① 出た枠」で空いていた枠をタップ）`);
   }
+  // 2026-11-30 依頼⑩：売上の入力とカウンターの差が食い違うときは保存前に止める（竹下 11/30：回収してからの金額 3,600 円を累計欄に入れ、リセット扱いで今日の分が 36 回に。カウンターの差は 11 回だった）
+  if (R && !R.noSales) (R.type==="box" ? ["sBox"] : ["sAB","sCD"]).forEach(f=>{
+    const d = salesDelta(f); if (d.blank || !d.has) return;
+    const cp = counterPlays(f); if (cp===null) return;
+    const exp = cp*PLAY_PRICE, got = num(d.delta), diff = Math.abs(got-exp);
+    if (diff < 300 || diff < Math.max(exp, got)*0.25) return;                     // 多少のずれ（硬貨詰まり・読み違い）は止めない
+    const ctr = `カウンターの差は ${cp}回＝${yen(exp)}円`;
+    if (d.mode==="cum" && d.reset) ask.push(`${FN[f]}：累計 ${yen(d.cur)}円 が前回 ${yen(d.prev)}円 より小さいのでリセット扱いになり、今日の分が ${yen(got)}円（${Math.round(got/PLAY_PRICE)}回）になります。でも ${ctr} です。回収してからの金額を入れていませんか？ 機械の累計は表示の数字をそのまま入れてください（今日の分はアプリが計算します）`);
+    else if (d.mode==="count" && got > exp) ask.push(`${FN[f]}：今日の分が ${yen(got)}円（${Math.round(got/PLAY_PRICE)}回）になりますが、${ctr} です。機械の累計や回収してからの金額を入れていませんか？ 機械の累計を入れるなら売上欄の下の「機械の累計で入れる」に切り替えてください`);
+    else ask.push(`${FN[f]}：今日の分 ${yen(got)}円 と ${ctr} が合いません。数字を確かめてください`);
+  });
   const t = totals();
   if (num($("#costIn").value) > t.sales && t.sales>0) ask.push(`景品原価 ${yen(num($("#costIn").value))}円 が売上 ${yen(t.sales)}円 を超えています`);
   return {block, ask};
+}
+/* カウンターの差から見た今回のプレイ数。4人機は A＋B／C＋D の部屋のカウンター、BOX 機は機械のカウンター。今回か前回が空なら null */
+function counterPlays(f){
+  if (!R) return null;
+  const n = v => (v===""||v===undefined||v===null) ? null : num(v);
+  if (R.type==="box"){
+    if (f!=="sBox") return null;
+    const lv = lastVisit(), cur = n(R.counterBox), prev = lv ? n(lv.counter) : null;
+    if (cur===null || prev===null || cur<prev) return null;
+    return Math.round(cur-prev);
+  }
+  const ks = f==="sAB" ? ["A","B"] : f==="sCD" ? ["C","D"] : null; if (!ks) return null;
+  let sum = 0;
+  for (const k of ks){ const rm=(R.rooms||[]).find(x=>x.k===k), pr=prevRoom(k); const cur=rm?n(rm.counter):null, prev=pr?n(pr.counter):null; if (cur===null || prev===null || cur<prev) return null; sum += cur-prev; }
+  return Math.round(sum);
 }
 const SALES_SANITY = 100000;      // 1回の訪問でこれを超える「今回分」は、累計の入力ミス（桁違い・カウンター値の誤入力）の可能性が高い
 const sameZero = () => !!R && (R.type==="box" ? ["sBox"] : ["sAB","sCD"]).some(f=>salesDelta(f).zero);
@@ -6060,7 +6086,7 @@ Store.init().then(()=>{ if (Store.mode!=="cloud") renderStaged(); }).catch(e=>{ 
 PQ.init().then(()=>{ renderSendBar(); renderLogList(); pump(true); });
 window.addEventListener("online", ()=>pump(true));
 if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__dbg = {labAgg, prizeIntervals, Store, F, validateVisit, startEdit, stockOf, todayStr, 
-  get PHOTOS(){ return PHOTOS; }, get PHOTO_BUSY(){ return PQ.inflight; }, get EDIT(){ return EDIT; }, NET, BOOT, get PIN(){ return PIN; }, get ME(){ return ME; }, canSource, ensureTab, PQ:()=>PQ.items.map(i=>({id:i.recId,kind:i.kind,tries:i.tries,h:(i.h||"").slice(0,6)})), OUTBOX:()=>OUTBOX.map(o=>({cid:o.cid,m:o.rec.machine,tries:o.tries,err:o.err})), pump, dataIssues, me, staffOf, photoCheckOf, photoCheckIsIssue, get PHOTO_CHECKS(){ return PHOTO_CHECKS; }};   // ローカル検証用（Playwright から中身を見る）
+  get PHOTOS(){ return PHOTOS; }, get PHOTO_BUSY(){ return PQ.inflight; }, get EDIT(){ return EDIT; }, get R(){ return R; }, counterPlays, salesDelta, NET, BOOT, get PIN(){ return PIN; }, get ME(){ return ME; }, canSource, ensureTab, PQ:()=>PQ.items.map(i=>({id:i.recId,kind:i.kind,tries:i.tries,h:(i.h||"").slice(0,6)})), OUTBOX:()=>OUTBOX.map(o=>({cid:o.cid,m:o.rec.machine,tries:o.tries,err:o.err})), pump, dataIssues, me, staffOf, photoCheckOf, photoCheckIsIssue, get PHOTO_CHECKS(){ return PHOTO_CHECKS; }};   // ローカル検証用（Playwright から中身を見る）
 
 
 })();
