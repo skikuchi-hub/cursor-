@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-11-30a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-01a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -251,6 +251,29 @@ function applySalesDelta(rec, allWeekly) {
     rec.sAB = c("sAB"); rec.sCD = c("sCD"); rec.sBox = c("sBox");
     if (rec.mtype === "box") { rec.sAB = 0; rec.sCD = 0; } else { rec.sBox = 0; }
     rec.inSales = { sAB: inS.sAB === undefined ? "" : inS.sAB, sCD: inS.sCD === undefined ? "" : inS.sCD, sBox: inS.sBox === undefined ? "" : inS.sBox };
+    rec.sales = rec.mtype === "box" ? rec.sBox : rec.sAB + rec.sCD;
+    if (rec.sales > 1000000) throw new Error("今回分の売上が " + Math.round(rec.sales).toLocaleString("ja-JP") + " 円になります。入力ミス（桁違い）の可能性が高いので保存しませんでした。金額を確認してください");
+    rec.plays = Math.round(rec.sales / PLAY_PRICE);
+    rec.cum = { sAB: pc.sAB + rec.sAB, sCD: pc.sCD + rec.sCD, sBox: pc.sBox + rec.sBox }; rec.prevId = prev ? prev.id : "";
+    return rec;
+  }
+  // 「集金してからの箱の合計」で入れた記録（salesMode:"since"。2026-12-01）：今回分 ＝ 入力 − 集金のあとに記録した同じ店・機械の今回分の合計（集金日 sinceDate より後の訪問日の記録）。
+  // 入力のほうが少なければ「集金のあと（箱が空になった）」とみなし入力をそのまま今回分に。空欄は 0（見ていない）。累計 ＝ 前回の累計 ＋ 今回分
+  if (rec.salesMode === "since") {
+    var inQ = rec.inSince || {}, d0 = String(rec.sinceDate || "").slice(0, 10);
+    var earlier = (allWeekly || []).filter(function (o) {
+      return o.id !== rec.id && o.store === rec.store && o.machine === rec.machine && String(o.createdAt || "") < String(rec.createdAt || "") && (!d0 || String(o.week || "") > d0);
+    });
+    function q(f) {
+      var v = inQ[f]; if (v === "" || v === null || v === undefined) return 0; v = num(v);
+      if (v < 0) throw new Error("箱の合計がマイナス（" + f + " " + v + "）です。保存しませんでした");
+      var base = earlier.reduce(function (a, o) { return a + num(o[f]); }, 0);
+      return v < base ? v : v - base;
+    }
+    rec.sAB = q("sAB"); rec.sCD = q("sCD"); rec.sBox = q("sBox");
+    if (rec.mtype === "box") { rec.sAB = 0; rec.sCD = 0; } else { rec.sBox = 0; }
+    rec.inSince = { sAB: inQ.sAB === undefined ? "" : inQ.sAB, sCD: inQ.sCD === undefined ? "" : inQ.sCD, sBox: inQ.sBox === undefined ? "" : inQ.sBox };
+    rec.sinceDate = d0;
     rec.sales = rec.mtype === "box" ? rec.sBox : rec.sAB + rec.sCD;
     if (rec.sales > 1000000) throw new Error("今回分の売上が " + Math.round(rec.sales).toLocaleString("ja-JP") + " 円になります。入力ミス（桁違い）の可能性が高いので保存しませんでした。金額を確認してください");
     rec.plays = Math.round(rec.sales / PLAY_PRICE);
