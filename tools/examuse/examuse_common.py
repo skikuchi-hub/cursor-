@@ -665,6 +665,23 @@ def _thumb(src, max_w, max_h, tag):
     w, h = PI.open(dst).size
     return dst, w, h
 
+def web_image(src, max_px=1600, quality=88):
+    """スプレッドシート（Drive）へ上げる用の画像：長辺 max_px まで（元がそれ以下なら元のまま）・JPEG 品質 88。
+    依頼㉑（2026-12-03）：商品一覧 U 列の画像が xlsx 用サムネ（250×190）のまま Drive に上がっていてアプリで拡大するとぼやけるため。
+    examuse_gsheet.py のアップロード箇所で _thumb(img, 250, 190, ...) の代わりにこれを呼ぶ（戻り値 (path, w, h) は _thumb と同じ）。
+    元が max_px 以下で JPEG ならファイルを作らず元のパスをそのまま返す。"""
+    from PIL import Image as PILImage
+    im = PILImage.open(src); w, h = im.size
+    if max(w, h) <= max_px and (im.format or "").upper() == "JPEG":
+        return src, w, h
+    d = os.path.join(IMG_DIR, "_web"); os.makedirs(d, exist_ok=True)
+    name = "%s_%s_%d.jpg" % (os.path.basename(os.path.dirname(src)), re.sub(r"[^\w]", "_", os.path.splitext(os.path.basename(src))[0])[:40], max_px)
+    dst = os.path.join(d, name)
+    if not os.path.exists(dst):
+        im.thumbnail((max_px, max_px)); im = im.convert("RGB"); im.save(dst, "JPEG", quality=quality, optimize=True)
+    w, h = PILImage.open(dst).size
+    return dst, w, h
+
 def build_xlsx(db, path=XLSX_PATH):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side

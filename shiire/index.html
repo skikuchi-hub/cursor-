@@ -206,8 +206,12 @@ body.sw-on .toast{bottom:calc(126px + env(safe-area-inset-bottom,0px))}
 .sw-enter .go{flex:none;background:var(--gold);color:#1b2d5b;border-radius:999px;padding:8px 14px;font-weight:900;font-size:13px;white-space:nowrap}
 body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
 .sw{position:fixed;inset:0;z-index:100;background:var(--plane);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);max-width:560px;margin:0 auto;overscroll-behavior:none}
-.sw-hdr{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px 6px;min-height:44px}
-.sw-hdr .hdr-btn{padding:7px 10px}
+.sw-hdr{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px 6px;min-height:52px}
+/* 「← 一覧に戻る」：高さ 44px・紺地に白文字（依頼㉑ 追加）。カードの操作範囲（下のステージ）とは重ならない */
+.sw-hdr .back{flex:none;display:inline-flex;align-items:center;gap:4px;height:44px;padding:0 14px 0 10px;border:0;border-radius:12px;background:linear-gradient(135deg,var(--navy),var(--navy-2));color:#fff;font-size:14px;font-weight:900;white-space:nowrap;box-shadow:0 4px 12px -6px rgba(0,0,0,.5),0 0 0 1.5px rgba(255,255,255,.25) inset}
+.sw-hdr .back i{font-style:normal;font-size:18px;line-height:1}
+.sw-hdr .back:active{transform:scale(.96)}
+.sw-hdr .chip.mini{min-height:36px}
 .sw-hdr .cnt{flex:1;min-width:0;text-align:center;font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sw-hdr .cnt small{display:block;font-size:10px;font-weight:600;color:var(--ink-3)}
 .sw-hdr .chip.mini{padding:6px 9px}
@@ -372,7 +376,7 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
 </div>
 <div class="sw" id="sw" hidden>
   <div class="sw-hdr">
-    <button type="button" class="hdr-btn" id="swBack">← 一覧</button>
+    <button type="button" class="back" id="swBack" aria-label="一覧に戻る"><i>←</i>一覧に戻る</button>
     <div class="cnt" id="swCnt"></div>
     <button type="button" class="chip mini" id="swSort">新しい順</button>
     <button type="button" class="chip mini" id="swHelpBtn" aria-label="使い方" title="使い方（左＝見送り／右＝発注／上＝保留）">？</button>
@@ -1207,9 +1211,10 @@ function paintQ(){ $$(".qbadge").forEach(el=>{ el.textContent = Q.list.length ? 
 const SW = { on:false, sort:"date", deck:[], undo:[], drag:null, sheet:null, hi:{}, auto:false, lastTop:"", zoom:null, seq:0, dir:"", help:false, helpTap:false };
 const SW_SORT_KEY = "shiire-sw-sort", SW_VIEW_KEY = "shiire-view", SW_HELP_KEY = "shiire-sw-help-v1";
 try{ SW.sort = localStorage.getItem(SW_SORT_KEY)==="rank" ? "rank" : "date"; }catch(e){}
-const hiWidth = () => { const w=Math.min(window.innerWidth||390, 560)*(window.devicePixelRatio||1); return Math.max(800, Math.min(1600, Math.ceil(w/100)*100)); };
+/* 大きい画像（依頼㉑）：カードは =w2048（どの iPhone でも 幅×devicePixelRatio 以上。lh3 は元より大きくはしないので元が小さければ元のまま）、全画面は =s0（元の解像度そのまま。ピンチで拡大しても鮮明） */
+const HI_W = 2048;
 const isLh3 = u => /lh3\.googleusercontent\.com\/d\/[^=?]+$/.test(u||"");
-const hiSrc = (u, w) => isLh3(u) ? `${u}=w${w||hiWidth()}` : u;
+const hiSrc = (u, w) => isLh3(u) ? (w===0 ? `${u}=s0` : `${u}=w${w||HI_W}`) : u;
 function swImgs(it){
   const out = it.img ? [it.img] : [];
   if (it.mailId){ S.items.forEach(x=>{ if (x.mailId===it.mailId && x.img && !out.includes(x.img)) out.push(x.img); }); }   // 同じメールの他の画像（割り当てがずれていることがある）
@@ -1337,7 +1342,7 @@ function swRender(first){
     let c = keep[it.key]; if (!c){ c = swCardEl(it); stage.appendChild(c); }
     c.className = `swc ${i===0?"top":i===1?"n1":"n2"}${first||!c.isConnected?"":" step"}`; c.style.zIndex = String(10-i); c.style.transform=""; c.style.opacity="";
     swStamp(c, 0, 0);
-    swImgs(it).slice(0, i===0 ? 2 : 1).forEach(swPreload);   // 大きい画像の先読みは 見えている 1 枚＋次の 2 枚（＋見えている商品の 2 枚目）
+    if (i<=1) swImgs(it).slice(0, i===0 ? 2 : 1).forEach(swPreload);   // 大きい画像の先読みは 見えている 1 枚（＋その 2 枚目）＋次の 1 枚だけ（通信量を増やさない。後ろの 2 枚は =w480 のまま）
   };
   const seq=SW.seq;
   top3.forEach((it,i)=>{ if (i===0 || keep[it.key]) place(it,i); else requestAnimationFrame(()=>{ if (SW.on && seq===SW.seq && SW.deck[i]===it) place(it,i); }); });   // 後ろの 2 枚は次のフレームで（1 回の処理を短く）
@@ -1521,7 +1526,7 @@ function swZoomShow(){
   const z=SW.zoom; if (!z) return; const el=$("#swZoom"); const u=z.imgs[z.ix];
   const lo=el.querySelector("img.lo"), hi=el.querySelector("img.hi");
   const pre = swPreload(u); lo.src = (pre && pre.ok) ? hiSrc(u) : thumbSrc(u);
-  hi.classList.remove("on"); const big = hiSrc(u, 2048);
+  hi.classList.remove("on"); const big = hiSrc(u, 0);
   if (big!==lo.src){ const im=new Image(); im.decoding="async"; im.onload=()=>{ if (SW.zoom===z && z.imgs[z.ix]===u){ hi.src=big; hi.classList.add("on"); } }; im.src=big; }
   z.scale=1; z.tx=0; z.ty=0; swZoomApply();
   const ixEl=el.querySelector(".ix"); if (ixEl && z.imgs.length>1) ixEl.textContent = `${z.ix+1} / ${z.imgs.length}　ピンチで拡大・ダブルタップで 2.5 倍・下にスワイプで閉じる`;
