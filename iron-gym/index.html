@@ -698,7 +698,7 @@ body::before{z-index:9999;background:#050506}
 
   <h2>設定</h2>
   <div class="card chk">
-    <label for="sUrl">スプレッドシート連携URL(Apps Script)<input id="sUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label for="sUrl">スプレッドシート連携URL(Apps Script)<input id="sUrl" type="text" autocapitalize="off" autocorrect="off" placeholder="URL、または接続コード(英数字12桁)"></label>
     <label for="sTok">合言葉(スクリプト側と同じもの)<input id="sTok" type="text" autocomplete="off"></label>
     <button type="button" class="add" id="sPaste" style="margin-bottom:8px">コピーした接続情報を貼り付けて接続</button>
     <button type="button" class="add" id="sSave">接続して同期する</button>
@@ -1213,14 +1213,14 @@ function addEntry(n,d,sets){
 /* 設定・バックアップ */
 $('sUrl').value=CONF.url||'';$('sTok').value=CONF.token||'';
 $('sPaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).trim().split(/\s+/);const u=t.find(x=>/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(x)),k=t.find(x=>x!==u&&x.length>5);if(!u||!k){$('sMsg').textContent='コピーした内容に、URLと合言葉が見つかりません。';return}$('sUrl').value=u;$('sTok').value=k;$('sSave').click()}catch(e){$('sMsg').textContent='貼り付けを許可してください。許可されない場合は、2つの欄に手で入れてください。'}};
-$('sSave').onclick=()=>{CONF={url:$('sUrl').value.trim(),token:$('sTok').value.trim()};ls.set(CK,CONF);
+$('sSave').onclick=()=>{const cd=$('sUrl').value.trim();if(/^[0-9a-f]{6,40}$/i.test(cd)){$('sUrl').value='https://script.google.com/macros/s/AKfycbzdvG5C0mmBbdgt44LgNuTBV9kzAfIj_MbtUs2PA_x0vAJ9LNlm4GtHJFl2q8FusbJ9Fg/exec';$('sTok').value='gym-'+cd.toLowerCase()}CONF={url:$('sUrl').value.trim(),token:$('sTok').value.trim()};ls.set(CK,CONF);
   if(!connected()){$('sMsg').textContent='URLは https://script.google.com/macros/s/…/exec の形で入れてください。';return}
   $('sMsg').textContent='接続を確認しています…';
   (async()=>{try{
     const j=await call({op:'list'});const remote=clean(j.entries);
     const ids=new Set(remote.map(u=>u.id));
     U.filter(u=>!ids.has(u.id)).forEach(u=>Q.push({op:'add',entry:u}));ls.set(QK,Q);
-    $('sMsg').textContent='接続できました。この端末の未送信分も送ります。';await flush();
+    $('sMsg').textContent='接続できました。この端末の未送信分も送ります。';await flush();try{window.xsyncNow&&window.xsyncNow()}catch(e){}
   }catch(e){$('sMsg').textContent='接続できません。URL・公開設定・合言葉を確認してください。'}})();
 };
 $('bkOut').onclick=()=>{
@@ -1962,7 +1962,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261207035927';
+const BUILD='20261207040738';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
