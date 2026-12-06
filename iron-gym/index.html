@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>IRON GYM</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" href="icon-192.png?v=2">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IRON GYM">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#050506">
+
+<style>
+:root{
+  /* layout: ホーム画面型。赤ヘッダーにポイントとランク、重なる白カード、ミッション・連続記録・種目リスト・入力の順 */
+  --red:#ff0033; --red-d:#d9002b; --soft:#ffe6eb; --warn:#c77c00; --ok:#00a35c;
+  --bg:#f1f2f4; --card:#ffffff; --field:#f4f5f7; --ink:#1f2124; --muted:#6f747d; --line:#ececef;
+  /* iPhoneではSF+ヒラギノ、AndroidではRoboto+Notoで表示される(アプリ本体と同じ系統) */
+  --font:system-ui,-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --red:#ff3b5c; --red-d:#e0143a; --soft:#3a1c24; --warn:#f2b441; --ok:#3ddc97;
+    --bg:#0e0f12; --card:#1a1b20; --field:#24262c; --ink:#f2f3f5; --muted:#9a9fa9; --line:#2a2c33;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --red:#ff3b5c; --red-d:#e0143a; --soft:#3a1c24; --warn:#f2b441; --ok:#3ddc97;
+  --bg:#0e0f12; --card:#1a1b20; --field:#24262c; --ink:#f2f3f5; --muted:#9a9fa9; --line:#2a2c33;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.6;-webkit-text-size-adjust:100%}
+.num{font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:-.01em}
+button{font-family:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px}
+h2{font-size:19px;font-weight:800;margin:32px 0 12px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+h2 small{font-size:13px;font-weight:500;color:var(--muted)}
+.card{background:var(--card);border-radius:16px;padding:18px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.track{height:14px;border-radius:7px;background:var(--field);overflow:hidden}
+.track i{display:block;height:100%;background:var(--red);border-radius:7px}
+
+/* header */
+.top{background:linear-gradient(160deg,var(--red),var(--red-d));color:#fff;padding:calc(10px + env(safe-area-inset-top)) 0 46px}
+.tr{display:flex;justify-content:space-between;align-items:center}
+.lbl{font-size:14px;font-weight:700;opacity:.92}
+.rankchip{background:#fff;color:var(--red-d);font-weight:800;font-size:13px;border-radius:999px;padding:2px 12px}
+.sub1{margin-top:8px;font-size:14px;font-weight:500;opacity:.95}
+.big{display:flex;align-items:baseline;gap:6px;line-height:1.05}
+.big b{font-size:46px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big span{font-size:18px;font-weight:700}
+.gls{display:grid;gap:9px;margin-top:12px}
+.gl{display:grid;grid-template-columns:1fr auto;gap:3px 10px;align-items:baseline}
+.gl b{font-size:14px;font-weight:800}
+.gl span{font-size:13px;font-weight:600;opacity:.95;text-align:right}
+.gl .gt{grid-column:1/3;height:9px;border-radius:5px;background:rgba(255,255,255,.28);overflow:hidden}
+.gl .gt i{display:block;height:100%;background:#fff;border-radius:5px;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.gl.hit .gt i{background:#ffe98a}
+.gnx{margin-top:12px;background:rgba(255,255,255,.2);border-radius:12px;padding:8px 12px;font-size:13.5px;font-weight:600;line-height:1.5}
+.gnx b{font-weight:800}
+.xpm{margin-top:12px;opacity:.9}
+.xpm .track{height:6px}
+.xpm .lvt{font-size:12px;margin-top:4px}
+.lvbar{margin-top:6px}
+.lvbar .track{background:rgba(255,255,255,.28);height:12px}
+.lvbar .track i{background:#fff}
+.lvt{display:flex;justify-content:space-between;font-size:14px;font-weight:500;margin-top:6px}
+.stats{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.stat{background:rgba(255,255,255,.2);border-radius:999px;padding:5px 14px;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.stat b{font-size:17px;font-weight:800}
+.stat svg{width:16px;height:16px;fill:#fff}
+
+/* nav */
+
+.nav{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.nv{background:none;border:0;color:var(--ink);display:grid;justify-items:center;gap:3px;padding:4px 0;font-size:12px;font-weight:700;cursor:pointer}
+.nv i{width:38px;height:38px;border-radius:50%;background:var(--soft);display:grid;place-items:center}
+.nv svg{width:20px;height:20px;stroke:var(--red);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+.note{margin:12px 0 0;font-size:13.5px;color:var(--muted)}
+
+/* mission */
+.mh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px}
+.mh b{font-size:22px}
+.mh span{font-size:13.5px;color:var(--muted)}
+.ms{display:grid;grid-template-columns:32px 1fr auto;gap:2px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.ms:first-of-type{border-top:0}
+.ck{width:32px;height:32px;border-radius:50%;border:2.5px solid var(--line);display:grid;place-items:center;grid-row:1/3}
+.ms.done .ck{background:var(--red);border-color:var(--red)}
+.ck svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.ms.done .ck svg{opacity:1}
+.mt{font-size:16px;font-weight:700;line-height:1.35}
+.ms.done .mt{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1.5px}
+.mc{font-size:15px;text-align:right}
+.ms .track{grid-column:2/4;height:8px}
+.alert{margin-top:14px;background:var(--soft);color:var(--red-d);border-radius:12px;padding:10px 14px;font-size:14.5px;font-weight:500}
+:root[data-theme="dark"] .alert{color:var(--red)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .alert{color:var(--red)}}
+
+/* goal */
+.gk{font-size:13px;font-weight:700;color:var(--red)}
+.gt{font-size:26px;line-height:1.3;margin:2px 0 14px}
+.gp{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;font-size:15px}
+.gp b{font-size:24px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.fact{background:var(--field);border-radius:12px;padding:10px 12px}
+.fact span{display:block;font-size:13px;color:var(--muted)}
+.fact b{font-size:22px}
+.tip{margin:14px 0 0;font-size:15px}
+
+/* streak */
+.sk{display:flex;align-items:center;gap:14px}
+.flame{flex:none;width:64px;height:64px;border-radius:50%;background:var(--soft);display:grid;place-items:center}
+.flame svg{width:34px;height:34px;fill:var(--red)}
+.sk b{font-size:44px;line-height:1}
+.sk small{font-size:18px;font-weight:700;margin-left:4px}
+.sk p{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.weeks{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.wk{width:22px;height:22px;border-radius:6px;background:var(--field);display:inline-block}
+.wk.c1{background:#ff8aa0}
+.wk.c2{background:var(--red)}
+.wk.gap{background:transparent;border:2px dashed var(--warn)}
+.wk.now{background:transparent;border:2px solid var(--muted)}
+.bars{display:flex;align-items:flex-end;gap:4px;height:64px;margin-top:18px}
+.bar{flex:1;min-width:0;border-radius:6px;background:var(--line);height:8%}
+.bar.b1{background:#ff8aa0;height:55%}
+.bar.b2{background:var(--red);height:100%}
+.bar.bn{background:transparent;box-shadow:inset 0 0 0 2px var(--red);height:8%}
+.bar.cur.b1,.bar.cur.b2{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--red)}
+.bl{display:flex;gap:4px;margin-top:6px;height:14px}
+.bl span{flex:1;min-width:0;position:relative;font-size:11px;color:var(--muted);white-space:nowrap}
+.bl span b{position:absolute;left:0;font-weight:700}
+.bl span.now b{left:auto;right:0;color:var(--red);font-weight:800}
+.lg2{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--muted);align-items:center}
+.lg2 i{display:inline-block;width:8px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend .wk{width:14px;height:14px;border-radius:4px}
+.months{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:16px}
+.mo{text-align:center;background:var(--field);border-radius:10px;padding:6px 0}
+.mo b{display:block;font-size:24px;line-height:1.2}
+.mo.low b{color:var(--warn)}
+.mo span{font-size:12px;color:var(--muted)}
+
+/* badges */
+
+/* rows */
+.lst{padding:4px 18px}
+.rkt{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0 12px;border-bottom:2px solid var(--line);font-size:14px;color:var(--muted)}.rkt b{font-size:28px;color:var(--red)}
+.rk{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;text-align:left;color:inherit;font-size:inherit;cursor:pointer}
+.rk:last-child{border-bottom:0}
+.rk .nm{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+.rk .mv{font-size:24px;color:var(--red);text-align:right}
+.rk .sub{font-size:13.5px;color:var(--muted)}
+.rk .track{grid-column:1/3;height:8px;margin-top:6px}
+
+/* exercise list */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:0 0 12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:0;background:var(--card);color:var(--ink);border-radius:999px;padding:8px 16px;font-size:14.5px;font-weight:700;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.chip[aria-pressed="true"]{background:var(--red);color:#fff}
+details.ex{border-bottom:1px solid var(--line)}
+details.ex:last-child{border-bottom:0}
+details.ex summary{display:grid;grid-template-columns:44px 1fr auto 14px;gap:12px;align-items:center;padding:12px 0;cursor:pointer;list-style:none}
+details.ex summary::-webkit-details-marker{display:none}
+.ic{width:44px;height:44px;border-radius:50%;background:var(--soft);color:var(--red);display:grid;place-items:center;font-size:17px;font-weight:800}
+.en{font-size:16px;font-weight:700;overflow-wrap:anywhere;line-height:1.35}
+.es{font-size:13.5px;color:var(--muted)}
+.er{text-align:right;line-height:1.3}
+.er b{font-size:18px;display:block;white-space:nowrap}
+.er span{font-size:13px;color:var(--muted)}
+.pr1{display:inline-block;background:var(--red);color:#fff;font-size:11px;font-weight:800;border-radius:4px;padding:0 6px;margin-left:6px;vertical-align:2px}
+.chev{width:10px;height:10px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:rotate(45deg);transition:transform .15s}
+details[open] .chev{transform:rotate(-135deg)}
+.body{padding:2px 0 16px}
+.spark{height:64px;margin-bottom:10px}
+.spark svg{width:100%;height:100%;display:block}
+.sp-l{fill:none;stroke:var(--red);stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.sp-a{fill:var(--red);opacity:.1}
+.sp-d{fill:var(--red)}
+.sp-b{fill:var(--card);stroke:var(--red);stroke-width:2.4}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.trio div{background:var(--field);border-radius:12px;padding:8px 10px;min-width:0}
+.trio span{display:block;font-size:12.5px;color:var(--muted)}
+.trio b{font-size:18px;line-height:1.3;overflow-wrap:anywhere}
+.trio .pr{background:var(--soft)}
+.trio .pr span{color:var(--red);font-weight:700}
+.next{margin-top:12px;background:var(--field);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px}
+.next .gv{font-size:22px;color:var(--red)}
+.once{margin:10px 0 0;font-size:14px;color:var(--muted)}
+.warn{margin:10px 0 0;font-size:14px;color:var(--warn)}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14.5px}
+td{padding:7px 0;border-top:1px solid var(--line);vertical-align:top}
+td:first-child{width:56px;color:var(--muted)}
+
+/* checker */
+.chk{display:grid;gap:8px;padding:12px 14px}
+.chk .row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px}
+.chk label{min-width:0}
+.chk input[type=date]{-webkit-appearance:none;appearance:none;box-sizing:border-box;max-width:100%;min-height:44px;font-size:15px;text-align:left;display:block;overflow:hidden}
+.chk input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
+.chk input[type=date]::-webkit-calendar-picker-indicator{margin:0;padding:0}
+.chk label{display:grid;gap:2px;font-size:12.5px;color:var(--muted);font-weight:500}
+.chk select,.chk input{font:inherit;font-size:17px;font-weight:700;color:var(--ink);background:var(--field);border:0;border-radius:12px;padding:9px 12px;width:100%;min-width:0}
+html,body,button,input,select,label,summary{touch-action:manipulation}
+button,summary,.st{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.shead,.sr{display:grid;grid-template-columns:22px 1fr 1fr 34px;gap:6px;align-items:center}
+.shead span{text-align:center}
+.st{display:grid;grid-template-columns:38px 1fr 38px;align-items:center;background:var(--field);border-radius:12px;overflow:hidden}
+.st button{border:0;background:none;color:var(--red);font-size:22px;font-weight:800;height:44px;cursor:pointer;padding:0}
+.st button:active{background:var(--soft)}
+.st input.v{background:none;border-radius:0;padding:8px 0;text-align:center;font-size:20px}
+.st input.v::-webkit-outer-spin-button,.st input.v::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.st input.v{-moz-appearance:textfield}
+.bwl{background:var(--field);border-radius:12px;height:44px;display:grid;place-items:center;font-size:14px;color:var(--muted);font-weight:700}
+.mm{font-size:13px;line-height:1.5;color:var(--ink);background:var(--soft);border-radius:12px;padding:8px 12px}
+.mm:empty{display:none}
+.lastbox{background:var(--field);border-radius:12px;padding:9px 12px;font-size:13.5px;line-height:1.6}
+.lastbox:empty{display:none}
+.lastbox .lh{font-size:12px;font-weight:800;color:var(--muted)}
+.lastbox .ls{font-weight:800;font-variant-numeric:tabular-nums}
+.mm .mh{display:flex;justify-content:space-between;color:var(--red-d);font-weight:800;font-size:12px}
+.mm p{margin:2px 0 0}
+.mm details{margin-top:4px}
+.mm summary{cursor:pointer;color:var(--muted);font-size:12px;font-weight:700}
+.mm .old{margin-top:4px;padding-top:4px;border-top:1px solid rgba(0,0,0,.08)}
+.mm .old b{font-size:12px;color:var(--muted)}
+.qk{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.qk::-webkit-scrollbar{display:none}
+.qk button{flex:none;border:0;border-radius:999px;background:var(--field);color:var(--ink);font-size:14px;font-weight:700;padding:7px 12px;cursor:pointer}
+.qk button[aria-pressed="true"]{background:var(--red);color:#fff}
+.shead.c3,.sr.c3{grid-template-columns:22px 1fr 1fr 1fr 34px}
+.shead{font-size:12.5px;color:var(--muted);font-weight:500}
+#sets{display:grid;gap:6px}
+.sn{font-size:14px;font-weight:800;color:var(--muted);text-align:center}
+.sr>button{border:0;background:var(--field);color:var(--muted);border-radius:12px;height:44px;font-size:18px;cursor:pointer;padding:0}
+.add{border:0;background:var(--soft);color:var(--red);border-radius:999px;font-size:15px;font-weight:800;padding:12px;cursor:pointer}
+.acts{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+.acts .go,.acts .add{padding:12px 6px}
+#cOut:empty{display:none}
+.rec{border:0;background:var(--soft);color:var(--red);border-radius:999px;font-size:14.5px;font-weight:800;padding:10px 16px;cursor:pointer;margin-top:10px}
+.ur{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.ur:last-child{border-bottom:0}
+.ur b{font-size:15.5px}.ur span{font-size:13.5px;color:var(--muted)}
+.ur button{grid-row:1/3;grid-column:2;border:0;background:var(--field);color:var(--muted);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer}
+.go{border:0;border-radius:999px;background:var(--red);color:#fff;font-size:17px;font-weight:800;padding:14px;cursor:pointer}
+.go:active{background:var(--red-d)}
+.go.ok{background:var(--ok)}
+.tdc{padding:8px 14px;margin-top:10px}
+.tdh{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted);font-weight:700;padding:2px 0 4px}
+.tdh b{color:var(--ink);font-size:14.5px}
+.td{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:none;text-align:left;padding:8px 0;cursor:pointer;color:var(--ink)}
+.td b{font-size:14.5px;white-space:nowrap}
+.td span{font-size:13px;color:var(--muted);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tde{margin:0;padding:6px 0;font-size:13px;color:var(--muted)}
+#toast{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translate(-50%,-140%);z-index:50;background:var(--ok);color:#fff;border-radius:16px;padding:14px 18px;font-weight:800;font-size:16px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:92vw;text-align:center;transition:transform .25s;pointer-events:none}
+#toast.show{transform:translate(-50%,0)}
+#toast small{display:block;font-size:13px;font-weight:600;opacity:.95}
+#toast.ng{background:var(--warn)}
+.out{border-radius:12px;padding:12px;background:var(--field);font-size:15.5px}
+.out.pr{background:var(--soft)}
+.out b.big2{font-size:24px;color:var(--red);display:block}
+
+.foot{margin:32px 0 0;font-size:13.5px;color:var(--muted);display:grid;gap:8px}
+.foot b{color:var(--ink)}
+.pad{height:max(40px,env(safe-area-inset-bottom))}
+.mh2{display:flex;justify-content:space-between;align-items:baseline;font-size:15px}
+.mh2 span{font-size:12.5px;font-weight:800;border-radius:999px;padding:2px 10px;background:var(--soft);color:var(--red-d)}
+.mh2 span.ok{background:var(--field);color:var(--ok)}
+.mrow{display:flex;gap:6px;flex-wrap:wrap}
+.chp{border:0;background:var(--field);border-radius:999px;padding:9px 14px;font:inherit;font-size:14.5px;font-weight:800;color:var(--ink);cursor:pointer;touch-action:manipulation}
+.chp.on{background:var(--red);color:#fff}
+.pbtn{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--field);border-radius:12px;padding:12px;font-size:15px;font-weight:800;color:var(--red-d);cursor:pointer}
+.pprev{display:none;gap:8px;font-size:13px;color:var(--muted)}
+.pprev.on{display:grid}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap}
+.thumbs .th{position:relative}
+.thumbs img{width:60px;height:60px;border-radius:10px;object-fit:cover;display:block}
+.thumbs .th button{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;border:0;background:var(--ink);color:#fff;font-size:14px;line-height:1;padding:0;cursor:pointer}
+.mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mt{border:0;background:var(--field);border-radius:12px;padding:10px;text-align:left;font:inherit;color:var(--ink);cursor:pointer;touch-action:manipulation}
+.mt b{display:block;font-size:15px}.mt span{display:block;font-size:12px;color:var(--muted)}
+.mt:active{background:var(--soft)}
+.mt.on{background:var(--soft);box-shadow:inset 0 0 0 2px var(--red)}
+.mt.on b{color:var(--red-d)}
+#mGo{width:100%;border:0;border-radius:14px;padding:15px;font:inherit;font-size:17px;font-weight:800;color:#fff;background:var(--red);cursor:pointer;touch-action:manipulation}
+#mGo:disabled{background:var(--field);color:var(--muted);cursor:default}
+.msum{display:grid;gap:6px}
+.msum .r{display:flex;justify-content:space-between;font-size:13.5px}
+.msum .tk{height:9px;border-radius:5px;background:var(--field);overflow:hidden}
+.msum .tk i{display:block;height:100%;background:var(--red);border-radius:5px}
+.msum .tk i.pp{background:#ff8aa0}.msum .over{color:var(--red-d);font-weight:800}
+.ml{display:grid;gap:6px}
+.ml .it{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
+.ml .ph{grid-column:1/3;display:flex;gap:6px}
+.ml .ph img{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--field)}
+.ml .it button{border:0;background:var(--field);border-radius:10px;padding:8px 10px;font:inherit;font-size:12.5px;color:var(--muted);cursor:pointer}
+.cg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.cg div{background:var(--field);border-radius:12px;padding:8px 4px}
+.cg span{display:block;font-size:12px;color:var(--muted)}
+.cg b{font-size:20px}
+.cg small{display:block;font-size:11.5px;color:var(--muted)}
+.cb{margin:14px 0 4px;font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
+.cb b{color:var(--ink)}
+.mt2{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}
+.mt2 th{font-size:12px;color:var(--muted);text-align:right;font-weight:600;padding:3px 4px}
+.mt2 td{text-align:right;padding:5px 4px;border-top:1px solid var(--line);width:auto}
+.mt2 th:first-child,.mt2 td:first-child{text-align:left;width:auto;color:var(--ink)}
+.jd{font-size:16px}.jd.g3{color:#3ddc97}.jd.g2{color:#f5c542}.jd.g1{color:#ff9f43}.jd.g0{color:#ff5d6c}.mt2 tr.nx td{background:var(--soft);font-weight:800;color:var(--red-d)}
+.tp .tg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.tp .tg div{background:var(--field);border-radius:12px;padding:8px 10px}
+.tp .tg span{display:block;font-size:11.5px;color:var(--muted);font-weight:700}
+.tp .tg b{font-size:15px;font-variant-numeric:tabular-nums}
+.tp .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.tp .tabs button{border:0;background:var(--field);border-radius:999px;padding:8px 12px;font:inherit;font-size:13px;font-weight:700;color:var(--ink);cursor:pointer}
+.tp .tabs button.on{background:var(--red);color:#fff}
+.tp .why{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+.tp .ex{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;width:100%;text-align:left;border:0;background:none;border-top:1px solid var(--line);padding:10px 0;font:inherit;color:var(--ink);cursor:pointer}
+.tp .ex .n{grid-row:1/3;width:26px;height:26px;border-radius:50%;background:var(--field);display:grid;place-items:center;font-size:12.5px;font-weight:800}
+.tp .ex.done .n{background:var(--red);color:#fff}
+.tp .ex b{font-size:14.5px}
+.tp .ex small{font-size:12px;color:var(--muted)}
+.tp .ex .tgt{grid-row:1/3;grid-column:3;font-weight:800;font-size:14px;color:var(--red-d);font-variant-numeric:tabular-nums;text-align:right}
+.tp .ex.done .tgt{color:var(--muted)}
+.wc{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.wc b{font-size:15px}.wc span{font-size:12.5px;color:var(--muted)}
+.wc .ctl{grid-row:1/3;grid-column:2;display:flex;align-items:center;gap:6px}
+.wc .ctl button{border:0;background:var(--field);color:var(--red);font-size:20px;font-weight:800;width:44px;height:44px;border-radius:12px;cursor:pointer;padding:0}
+.wc .ctl i{font-style:normal;font-weight:800;min-width:48px;text-align:center}
+.wc.ok b{color:var(--ok)}
+.rl{font-size:13.5px;line-height:1.6;color:var(--ink)}
+.rl summary{cursor:pointer;font-weight:800;color:var(--red-d);padding:8px 0}
+.rl p{margin:2px 0}
+
+/* tabs */
+.pg{display:none}.pg.on{display:block}
+body:not(.home) .top{display:none}
+.pt{font-size:24px;font-weight:800;margin:calc(16px + env(safe-area-inset-top)) 0 4px}
+.pg>h2:first-child,.pg>h1+h2{margin-top:16px}
+.top{padding-bottom:22px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--card);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.tabbar>div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.tb{background:none;border:0;color:var(--muted);display:grid;justify-items:center;gap:2px;padding:5px 0;font-size:11.5px;font-weight:700;cursor:pointer}
+.tb svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.tb.on{color:var(--red)}
+.pad{height:calc(88px + env(safe-area-inset-bottom))}
+details.opt{margin:10px 0}
+details.opt summary{cursor:pointer;font-weight:700;color:var(--red-d);padding:6px 0;font-size:14.5px}
+h2{margin:24px 0 10px;font-size:17px}
+
+/* home v2 */
+.top .sub1,.top .big,.top .gls,.top .gnx,.top .lvbar,.top .xpm{display:none}
+.top{padding-bottom:16px}
+.top .stats{margin-top:8px}
+.hpc{margin-top:14px}
+.hph{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.hph b{font-size:17px}.hph span{font-size:13px;color:var(--muted)}
+.hp{margin:12px 0 4px}
+.hpl{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hpl>span{font-size:14px;font-weight:700}
+.hpl b{font-size:30px;line-height:1.1}
+.hpl b small{font-size:13px;font-weight:700;margin-left:4px;color:var(--muted)}
+.hpb{height:22px;border-radius:11px;background:var(--field);overflow:hidden;margin:6px 0 4px}
+.hpb i{display:block;height:100%;border-radius:11px;background:var(--ok);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.hpb.warn i{background:var(--warn)}
+.hpb.bad i{background:var(--red);animation:hpp 1.1s ease-in-out infinite}
+@keyframes hpp{50%{opacity:.55}}
+.hpm{font-size:13.5px;color:var(--ink);line-height:1.5}
+.hpm b{color:var(--red-d)}
+.hps{font-size:12px;color:var(--muted)}
+.hpg{width:100%;margin-top:12px;border:0;border-radius:14px;background:var(--red);color:#fff;font:inherit;font-weight:800;font-size:15px;padding:13px;cursor:pointer}
+.tp2h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px}
+.tp2h b{font-size:17px}.tp2h span{font-size:13px;color:var(--muted);font-weight:700}
+.ms2{display:grid;grid-template-columns:30px 1fr auto;gap:2px 12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.ms2:first-of-type{border-top:0}
+.ms2 .ck{width:28px;height:28px;grid-row:1/3}
+.ms2.done .ck{background:var(--red);border-color:var(--red)}
+.ms2.done .ck svg{opacity:1}
+.ms2 b{font-size:15px}
+.ms2 small{font-size:12.5px;color:var(--muted);grid-column:2}
+.ms2 small.gt{color:var(--red-d);font-weight:700}
+.ms2 .num{grid-row:1/3;grid-column:3;font-size:15px}
+.ms2.done b{color:var(--muted)}
+
+/* ===== Tesla/Apple 風の仕上げ(上書き) ===== */
+:root{--bg:#f5f5f7;--card:#fff;--field:#f5f5f7;--ink:#1d1d1f;--muted:#86868b;--line:#e8e8ed;--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,Roboto,sans-serif}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#000;--card:#1c1c1e;--field:#2c2c2e;--ink:#f5f5f7;--muted:#98989d;--line:#2c2c2e}}
+:root[data-theme="dark"]{--bg:#000;--card:#1c1c1e;--field:#2c2c2e;--ink:#f5f5f7;--muted:#98989d;--line:#2c2c2e}
+body{font-weight:400;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+h1.pt{font-size:30px;font-weight:700;letter-spacing:-.02em}
+h2{font-size:21px;font-weight:600;letter-spacing:-.02em;margin:36px 0 12px}
+h2 small{font-weight:400}
+.card{border-radius:20px;padding:20px;box-shadow:none}
+.top{background:var(--red)}
+.num{font-weight:600;letter-spacing:-.02em}
+.chp{font-weight:500;background:var(--field)}
+.chp.on{background:var(--ink);color:var(--card)}
+.pbtn{font-weight:500;color:var(--ink)}
+.mt{border-radius:14px;background:var(--field)}
+.mt b{font-weight:600;font-size:15px}
+.mt span{font-size:12.5px}
+.mt:active{background:var(--line)}
+#mGo{background:var(--ink);color:var(--card);font-weight:600;border-radius:14px}
+.pls{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 12px}.pls button{border:1px solid #2a2a2e;background:var(--field);color:var(--muted);border-radius:12px;padding:12px 0;font:inherit;font-size:16px;font-weight:600;cursor:pointer;touch-action:manipulation}.pls button.on{background:var(--card);color:var(--ink);border-color:var(--ink)}
+.seg{display:flex;background:var(--field);border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:transparent;border-radius:10px;padding:10px 4px;font:inherit;font-size:15px;font-weight:500;color:var(--muted);cursor:pointer;touch-action:manipulation}
+.seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.sheet[hidden]{display:none}
+.sheet{position:fixed;inset:0;z-index:60}
+.sheet .sbk{position:absolute;inset:0;background:rgba(0,0,0,.4);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:sfade .2s ease}
+.sheet .spn{position:absolute;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;background:var(--card);border-radius:28px 28px 0 0;padding:10px 22px calc(22px + env(safe-area-inset-bottom));display:grid;gap:14px;animation:sup .28s cubic-bezier(.2,.8,.2,1)}
+.sheet .sgrab{width:38px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 4px}
+.sheet .sttl{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.25}
+.sheet .ssub{margin-top:-10px;font-size:14px;color:var(--muted)}
+.sheet .sval{display:flex;align-items:baseline;gap:6px;padding:6px 0}
+.sheet .sval b{font-size:40px;font-weight:600;letter-spacing:-.03em;line-height:1}
+.sheet .sval span{font-size:14px;color:var(--muted)}
+.sheet .sval i{width:1px;height:26px;background:var(--line);margin:0 10px;align-self:center}
+.sheet .sgo{border:0;border-radius:14px;padding:16px;font:inherit;font-size:17px;font-weight:600;color:var(--card);background:var(--ink);cursor:pointer;touch-action:manipulation}
+.sheet .sgo:active{opacity:.85}
+.sheet .scn{border:0;background:transparent;font:inherit;font-size:16px;color:var(--muted);padding:6px;cursor:pointer}
+body.shopen{overflow:hidden}
+@keyframes sup{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sfade{from{opacity:0}to{opacity:1}}
+#stc .facts{margin-bottom:12px}#stc .fact small{display:block;margin-top:4px;font-size:13px;opacity:.7;white-space:nowrap}#stc .fact b{display:block;white-space:nowrap}
+
+/* ===== IRON GYM: 黒×金のテーマ(アイコンに合わせる) ===== */
+:root,:root[data-theme="light"],:root[data-theme="dark"]{--red:#d4af6a;--red-d:#e6cb8f;--soft:#211c14;--warn:#e0a63a;--ok:#2faa78;--bg:#050506;--card:#111114;--field:#1b1b1f;--ink:#f3f3f5;--muted:#8d8d95;--line:#25252a;color-scheme:dark}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--red:#d4af6a;--red-d:#e6cb8f;--soft:#211c14;--bg:#050506;--card:#111114;--field:#1b1b1f;--ink:#f3f3f5;--muted:#8d8d95;--line:#25252a}}
+body{background:var(--bg)}
+.card{border:1px solid var(--line);border-radius:20px;background:linear-gradient(180deg,#141418,#0f0f12)}
+.top{background:radial-gradient(120% 140% at 50% 0%,#232327 0%,#0a0a0c 70%);color:#f3f3f5;position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,#d4af6a,transparent)}
+.lbl{opacity:1;display:flex;align-items:center}.lbl .wm{display:block}
+.rankchip{background:linear-gradient(135deg,#f3e3b6,#c9a45c 55%,#8a6a2c);color:#0b0b0d}
+.gl .gt i,.lvbar .track i{background:linear-gradient(90deg,#c9a45c,#f3e3b6)}
+.stat svg{fill:#d9b872}
+.track i,.msum .tk i{background:linear-gradient(90deg,#b08d4a,#e3c585)}
+.ck svg{stroke:#0b0b0d}
+.chip[aria-pressed="true"],.qk button[aria-pressed="true"],.go,#mGo,.chp.on,.tp .tabs button.on,.tp .ex.done .n,.pr1,.hpg{color:#0b0b0d;background:linear-gradient(135deg,#ecd9a6,#c9a45c 60%,#a98846)}
+.go:active{background:#a98846}
+.hpb.bad i{background:#e5484d}.msum .over,.alert{color:#ff7a7f}
+.alert{background:#2a1517}
+.msum .tk i.pp,[style*="#ff8aa0"]{background:#7d6a3e!important}
+.tabbar{background:rgba(10,10,12,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid #25252a}
+.tb.on{color:#d9b872}
+h2{letter-spacing:.02em}
+#toast{background:#1c1c20;color:#f3e3b6;border:1px solid #3a3226}
+.sp-l,.sp-d{stroke:#d4af6a}
+.flame svg{fill:#d4af6a}
+::selection{background:#d4af6a;color:#000}
+
+/* ===== 上質な仕上げ(細い枠・控えめな光沢・余白) ===== */
+:root{--hair:#26262b;--gold:#d4af6a}
+.card{border:1px solid transparent;border-radius:22px;padding:22px;
+ background:linear-gradient(180deg,#131316,#0e0e11) padding-box,linear-gradient(150deg,#4a3f2a 0%,#1d1d21 38%,#1a1a1e 62%,#3a3224 100%) border-box;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 18px 40px -22px rgba(0,0,0,.9)}
+.fact,.mt,.pbtn,.seg,.wc .ctl button,.st,.out,.mm{background:rgba(255,255,255,.028);border:1px solid #222226;box-shadow:none}
+.fact{border-radius:14px;padding:12px 14px}
+.fact span{font-size:12px;letter-spacing:.08em;color:var(--muted)}
+.seg{padding:3px;border-radius:14px}
+.seg button.on{background:#1f1f24;border:1px solid #34302a;box-shadow:none;color:#f3e3b6}
+.chip,.chp{background:transparent;border:1px solid #2c2c31;box-shadow:none;font-weight:600;letter-spacing:.02em}
+.chip[aria-pressed="true"],.chp.on{border-color:transparent}
+.go,#mGo,.hpg,.sgo{border-radius:14px;font-weight:700;letter-spacing:.08em;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 24px -12px rgba(212,175,106,.55)}
+.add,.rec{background:transparent;border:1px solid #3a3226;color:#e6cb8f;font-weight:600;letter-spacing:.04em}
+.track{height:6px;border-radius:3px;background:#1f1f24}.track i{border-radius:3px}
+.hpb{height:8px;border-radius:4px;background:#1f1f24}.hpb i{border-radius:4px}
+.msum .tk,.gl .gt,.lvbar .track{height:6px;border-radius:3px}
+.gl .gt{background:rgba(255,255,255,.1)}
+.ms2,.ms,.tp .ex,.rl summary{border-color:#202024}
+h2{font-size:18px;font-weight:600;letter-spacing:.06em;margin:40px 0 14px}
+h2 small{letter-spacing:.04em;color:#7b7b83}
+h1.pt{font-weight:600;letter-spacing:.04em}
+.fact b,.num{letter-spacing:-.01em}
+input,select,textarea{background:#17171b;border:1px solid #2a2a2f;border-radius:12px;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#8a6a2c;box-shadow:0 0 0 3px rgba(212,175,106,.15)}
+.rankchip{border:1px solid rgba(255,255,255,.25);letter-spacing:.04em;box-shadow:0 6px 16px -8px rgba(212,175,106,.7)}
+.stat{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(6px)}
+.tabbar{border-top:1px solid #1f1f23}
+.tb{font-weight:500;letter-spacing:.04em}
+.tb.on{font-weight:600}
+.sheet .spn,.spn{background:linear-gradient(180deg,#141418,#0d0d10);border-top:1px solid #3a3226}
+.alert{border:1px solid #4a2326;border-radius:14px}
+.hpb i{background:linear-gradient(90deg,#1c7f5b,#3fb184)}
+
+
+/* ステータスバー(時計の帯)を黒で固定し、コンテンツが重ならないようにする */
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#050506;z-index:60;pointer-events:none}
+.top{background:linear-gradient(180deg,#050506 0,#0c0c0f 55%,#09090b 100%)}
+
+.kcl{padding:18px 18px 16px}
+.kcl .kw{background:#2a1517;border:1px solid #7a2a2f;color:#ff8a8f;border-radius:14px;padding:12px 14px;font-weight:800;font-size:15.5px;margin-bottom:12px;display:flex;flex-direction:column;gap:8px}
+.kcl .kw small{font-weight:500;font-size:12.5px;color:#d9a3a6}
+.kcl .kw button,.kcl .kpr button{align-self:flex-start;border:0;border-radius:10px;padding:8px 14px;font-weight:800;font-size:13.5px;background:linear-gradient(180deg,#e6cb8f,#b8944f);color:#1a1405;cursor:pointer}
+.kcl .kpr button.g{background:#1b1b1f;color:var(--muted);border:1px solid var(--line)}
+.kbig{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.kbig>span{color:var(--muted);font-size:13px;letter-spacing:.06em}
+.kbig b{font-size:54px;line-height:1;font-weight:800;color:var(--red-d);letter-spacing:-.02em}
+.kbig b.ov{color:#ff6b70}.kbig b.mu{color:#6b6b73}
+.kcl .tk{height:6px;border-radius:99px;background:var(--line);margin:12px 0 6px;overflow:hidden}
+.kcl .tk i{display:block;height:100%;background:linear-gradient(90deg,#b8944f,#e6cb8f)}
+.kcl .tk i.ov{background:#ff6b70}
+.ksub{color:var(--muted);font-size:12.5px}
+.kdn{margin-top:12px;padding:10px 12px;border-radius:12px;background:#15130e;border:1px solid #3a3020;font-size:14px;line-height:1.5}
+.kdn b{color:var(--red-d);font-size:20px}.kdn.ov b{color:#ff6b70}
+.kst{display:flex;gap:16px;margin-top:12px;font-size:13px;color:var(--muted);flex-wrap:wrap}.kst b{color:var(--ink)}
+.kwk{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.6}.kwk b{color:var(--ink)}
+.kcl .kpr{margin-top:12px;padding:12px;border-radius:12px;border:1px solid #4a3d20;background:#17140c;font-size:14px;line-height:1.55;display:flex;flex-direction:column;gap:10px}
+.kcl .kpr .bt{display:flex;gap:8px}
+.pch{margin:6px 0 4px}.pch svg{width:100%;height:auto;display:block}
+.pch .lg{display:flex;gap:12px;font-size:11.5px;color:var(--muted);flex-wrap:wrap;margin-top:4px}
+
+html,body{background:#050506}
+body::before{z-index:9999;background:#050506}
+.rankchip{box-shadow:none}
+.top{background:linear-gradient(180deg,#050506 0,#0a0a0d 100%)}
+#hpc{display:none}
+.kcl .kreg{margin-top:14px;width:100%;border:0;border-radius:14px;padding:14px;font-weight:800;font-size:16px;letter-spacing:.08em;background:linear-gradient(180deg,#e6cb8f,#b8944f);color:#1a1405;cursor:pointer}
+
+.jbtn{display:flex;justify-content:space-between;align-items:center;width:100%;margin:10px 0 0;padding:16px 18px;border:0;border-radius:16px;background:linear-gradient(135deg,#ecd9a6,#c9a45c 55%,#8a6a2c);color:#0b0b0d;font:inherit;font-size:19px;font-weight:800;cursor:pointer;touch-action:manipulation}
+.jbtn small{font-size:13px;font-weight:700;opacity:.8}
+.jp{margin-top:10px;padding:12px 14px}
+.jp .jtabs{display:flex;gap:6px;margin-bottom:8px}.jp .jtabs button{flex:1;border:1px solid var(--line);background:none;color:var(--muted);border-radius:12px;padding:9px 2px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}.jp .jtabs button.on{color:var(--ink);border-color:var(--ink)}
+.jp .why{margin:0 0 8px;font-size:13px;color:var(--muted)}
+.jx{display:block;width:100%;text-align:left;border:1px solid var(--line);background:none;color:inherit;border-radius:14px;padding:12px 14px;margin:8px 0;font:inherit;cursor:pointer;touch-action:manipulation}
+.jx .jh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.jx .jh b{font-size:17px}.jx .jh .num{font-size:16px;font-weight:800}
+.jx small{display:block;margin-top:2px;color:var(--muted);font-size:12.5px}
+.jx.nx{border-color:#d4af6a;animation:jglow 1.6s ease-in-out infinite}
+.jx.on{border-color:var(--ink);background:rgba(255,255,255,.05)}
+.jx.dn{opacity:.6}.jx.dn .jh b::before{content:"✓ ";color:var(--red)}
+.jx .jsets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.jx .jsets i{font-style:normal;text-align:center;border-radius:10px;padding:10px 2px;background:rgba(212,175,106,.14);font-weight:800;font-size:17px}
+.jx .jsets i small{display:block;margin:0 0 2px;font-size:11px;font-weight:600}
+@keyframes jglow{0%,100%{box-shadow:0 0 0 0 rgba(212,175,106,0)}50%{box-shadow:0 0 16px 3px rgba(212,175,106,.65)}}
+#f.jfocus{outline:2px solid #d4af6a;outline-offset:2px;border-radius:16px}
+
+.wal{animation:walp 1.8s ease-in-out infinite;border:2px solid var(--red);background:rgba(255,60,80,.08);padding:12px 14px}
+.wal .wh{flex-wrap:wrap;display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}.wal .wh b{font-size:17px;color:var(--red)}.wal .wh span{font-size:12.5px;color:var(--muted)}
+.wal .wr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line)}.wal .wr b{font-size:15px}.wal .wr .num{font-size:17px;font-weight:800;text-align:right}
+.wal .wr small{grid-column:1/3;color:var(--muted);font-size:12.5px}.wal .wr.ng .num{color:var(--red)}.wal .wr.wn .num{color:#d4af6a}
+@keyframes walp{0%,100%{box-shadow:0 0 0 0 rgba(255,60,80,0)}50%{box-shadow:0 0 18px 3px rgba(255,60,80,.55)}}
+
+.vlg{display:flex;gap:14px;font-size:12.5px;color:var(--muted);margin-bottom:8px}.vlg i,.vt i{display:inline-block;vertical-align:middle}.vlg i{width:12px;height:12px;border-radius:4px;margin-right:5px}
+.vp{background:#f5c542}.vo{background:#3ddc97}
+.vbars{display:grid;gap:7px}.vb{display:grid;grid-template-columns:34px 1fr 54px;align-items:center;gap:8px}.vm{font-size:13px;color:var(--muted)}.vb b{font-size:14px;text-align:right}
+.vt{display:flex;height:16px;border-radius:6px;background:rgba(255,255,255,.06);overflow:hidden}.vt i{height:100%}
+.vd{border-top:1px solid var(--line);padding:8px 0}.vd summary{display:flex;justify-content:space-between;align-items:baseline;gap:8px;cursor:pointer;list-style:none}.vd summary b{font-size:16px}.vd summary span{font-size:12.5px;color:var(--muted)}.vd summary::-webkit-details-marker{display:none}
+.vc{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px}.vc em{font-style:normal;text-align:center;font-size:11px;color:var(--muted)}
+.vc span{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:9px;font-size:13px;color:var(--muted);background:rgba(255,255,255,.04)}.vc span.e{background:none}
+.vc span.vp{background:#f5c542;color:#0b0b0d;font-weight:800;box-shadow:0 0 0 2px rgba(245,197,66,.35)}.vc span.vo{background:#3ddc97;color:#04150d;font-weight:800;box-shadow:0 0 0 2px rgba(61,220,151,.35)}.vc span.td{outline:1.5px solid #fff;outline-offset:-2px}.vnav{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:12px}.vnav button{flex:0 0 auto;min-width:92px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text,#f3f3f5);font-size:14px;font-weight:700}.vnav button:disabled{opacity:.28}.vnav .vt2{text-align:center;flex:1}.vnav .vt2 b{display:block;font-size:17px}.vnav .vt2 span{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body class="home">
+<header class="top"><div class="wrap">
+  <div class="tr"><span class="lbl"><svg class="wm" viewBox="-11 -11 1007 142" height="15" role="img" aria-label="IRON GYM"><g fill="none" stroke="#f4f4f6" stroke-width="22"><line x1="20.400000000000002" y1="0" x2="20.400000000000002" y2="120"/><path d="M85.80000000000001 120 V11.0 H155.8 Q183.8 11.0 183.8 39.0 V32.0 Q183.8 60.0 155.8 60.0 H85.80000000000001 M128.8 60.0 L183.8 120" stroke-linejoin="bevel"/><rect x="239.8" y="11.0" width="98.0" height="98.0" rx="33.32"/><path d="M393.8 120 V0 L491.8 120 V0" stroke-linejoin="bevel"/></g><g fill="none" stroke="#d9b872" stroke-width="22"><path d="M665.8 11.0 H595.8 Q567.8 11.0 567.8 39.0 V81.0 Q567.8 109.0 595.8 109.0 H637.8 Q665.8 109.0 665.8 81.0 V60.0 H616.8"/><path d="M721.8 0 L770.8 66.0 L819.8 0 M770.8 66.0 V120" stroke-linejoin="bevel"/><path d="M875.8 120 V0 L924.8 70.0 L973.8 0 V120" stroke-linejoin="bevel"/></g></svg></span><span class="rankchip" id="rankChip"></span></div>
+  <div class="sub1">ゴール達成度</div>
+  <div class="big"><b id="hBig">0</b><span>%</span></div>
+  <div class="gls" id="gls"></div>
+  <div class="gnx" id="gnx"></div>
+  <div class="lvbar xpm"><div class="track"><i id="lvFill"></i></div><div class="lvt"><span id="lvL"></span><span id="lvR"></span></div></div>
+  <div class="stats" id="stats" hidden style="display:none"></div>
+</div></header>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<main class="wrap">
+<section class="pg on" data-pg="home">
+  <div class="card wal" id="wal" hidden></div>
+  <div class="card kcl" id="kcl"></div>
+  <div class="card hpc" id="hpc"></div>
+  <h2 id="s-stp">歩数 <small id="stpSub"></small></h2>
+  <div class="card" id="stc"></div>
+  <h2 id="s-plan" style="display:none" hidden>今日のトレ <small id="tpSub"></small></h2>
+  <div class="card" id="tplan" style="display:none" hidden></div>
+  <h2 id="s-mis" style="display:none">今週のミッション <small id="misRange"></small></h2>
+  <div class="card" id="mis" style="display:none"></div>
+  <h2 id="s-goal">年内の目標</h2>
+  <div class="card" id="goal"></div>
+</section>
+<section class="pg" data-pg="rec">
+<h1 class="pt">記録</h1>
+  <button type="button" class="jbtn" id="jBtn" aria-expanded="false">🔥 自主トレ <small id="jSub"></small></button>
+  <div class="card jp" id="jp" hidden></div>
+  <div class="card tdc" id="tdy"></div>
+  <h2 id="s-chk" style="margin:14px 0 8px;font-size:17px">トレーニングを記録 <small id="uStat"></small></h2>
+  <form class="card chk" id="f" autocomplete="off">
+    <div class="qk" id="qk" role="group" aria-label="最近の種目"></div>
+    <div class="row">
+      <label for="cSel">種目<select id="cSel"></select></label>
+      <label for="cDate">日付<input id="cDate" type="date"></label>
+    </div>
+    <div class="mm" id="mm"></div>
+    <div class="lastbox" id="lastBox"></div>
+    <div class="shead"><span></span><span id="shW">重量(kg)</span><span id="shR">回数</span><span id="shI" style="display:none">傾斜(%)</span><span></span></div>
+    <div id="sets"></div>
+    <div class="acts"><button type="button" class="add" id="addSet">＋ セット追加</button><button class="go" type="submit">登録する</button></div>
+    <div class="out" id="cOut" aria-live="polite"></div>
+  </form>
+  <div class="card chk" id="pf" style="margin-top:12px">
+    <div class="mh2"><b>パーソナルに行った日</b><span id="pSt"></span></div>
+    <div class="row"><label for="pD">日付<input id="pD" type="date"></label></div>
+    <label class="pbtn" for="pPh" style="margin:6px 0 4px">📷 スクショをアップロード</label><input id="pPh" type="file" accept="image/*" multiple hidden>
+    <div class="mm" id="pTh" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+    <p class="note" style="margin:6px 0 0">スクショを上げた日はパーソナル、トレーニングを入力しただけの日は自主トレとして、月ごとに数えます。</p>
+  </div>
+  <form class="card chk" id="bf" autocomplete="off" style="margin-top:12px">
+    <div class="mh2"><b>InBody(ジムの日に測定)</b><span id="bSt"></span></div>
+    <p class="note" style="margin:0 0 8px">ジムに行った日(パーソナルも)は、InBodyを測って入力します。</p>
+    <div class="row">
+      <label for="bD">日付<input id="bD" type="date"></label>
+      <label for="bW">体重(kg)<input id="bW" type="number" inputmode="decimal" step="0.1" min="30" max="200" placeholder="78.5"></label>
+    </div>
+    <details class="opt" open><summary>体脂肪・筋肉量・ウエスト</summary>
+    <div class="row">
+      <label for="bF">体脂肪率(%)<input id="bF" type="number" inputmode="decimal" step="0.1" min="3" max="60" placeholder="任意"></label>
+      <label for="bM">筋肉量(kg)<input id="bM" type="number" inputmode="decimal" step="0.1" min="20" max="90" placeholder="任意"></label>
+    </div>
+    <label for="bS">ウエスト臍位置(cm)<input id="bS" type="number" inputmode="decimal" step="0.1" min="40" max="200" placeholder="任意"></label>
+    </details>
+    <label class="pbtn" for="bPh" style="margin:10px 0 4px">📷 正面写真を保存(週1)</label><input id="bPh" type="file" accept="image/*" hidden>
+    <p class="note" id="bPhT" style="margin:0 0 10px"></p>
+    <button class="go" type="submit" style="width:100%">体組成を保存</button>
+    <p class="note" id="bMsg" style="margin:0">体重だけでも保存できます。</p>
+  </form>
+</section>
+<section class="pg" data-pg="meal">
+<h1 class="pt">食事</h1>
+  <div class="card chk" id="meal">
+    <div class="mh2"><b>食事を記録</b><span id="mSt"></span></div>
+    <div class="msum" id="mSum"></div>
+    <label for="mD">日付<input id="mD" type="date"></label>
+    <div class="mrow" id="mTime"><button type="button" class="chp" data-t="朝">朝</button><button type="button" class="chp" data-t="昼">昼</button><button type="button" class="chp" data-t="夜">夜</button><button type="button" class="chp" data-t="間食">間食</button></div>
+    <label class="pbtn" for="mPh">📷 食事の写真を追加(任意・最大4枚)</label>
+    <input id="mPh" type="file" accept="image/*" multiple hidden>
+    <div class="pprev" id="mPrev"><div class="thumbs" id="mThumbs"></div><span id="mPhT"></span><div class="seg" id="mSize"><button type="button" data-z="0.8">少なめ</button><button type="button" class="on" data-z="1">普通盛り</button><button type="button" data-z="1.25">大盛り</button></div></div>
+        <div class="mrow" id="mCat"><button type="button" class="chp on" data-c="外">外食・買う</button><button type="button" class="chp" data-c="家">家ご飯</button></div>
+    <div class="mgrid" id="mTypes"></div>
+    <button type="button" id="mGo" disabled></button>
+    <div id="mSheet" class="sheet" hidden></div>
+    <details class="rl"><summary>使い方</summary><p>写真だけ追加して保存すると、カロリーとタンパク質を自動で概算します(誤差±20%前後)。メニューを選んで保存もできます。写真はこの端末にだけ残ります。</p></details>
+    <div class="ml" id="mList"></div>
+  </div>
+
+</section>
+<section class="pg" data-pg="prog">
+<h1 class="pt">成長</h1>
+  <h2 id="s-cut">減量プラン <small id="cutSub">体脂肪率15%へ</small></h2>
+  <div class="card" id="cut"></div>
+  <div class="card lst" id="blist"></div>
+
+  <h2 id="s-vis">通った日(月ごと)</h2>
+  <div class="card" id="vis"></div>
+  <h2 id="s-inb">InBodyの推移</h2>
+  <div class="card" id="inb"></div>
+  <h2 id="s-att" style="display:none">連続記録</h2>
+  <div class="card" style="display:none">
+    <div class="sk" id="sk"></div>
+    <div class="bars" id="weeks"></div>
+    <div class="bl" id="wlab"></div>
+    <div class="lg2"><span>1本が1週間</span><span><i style="background:var(--red)"></i>2回</span><span><i style="background:#ff8aa0"></i>1回</span><span><i style="background:var(--line)"></i>0回</span></div>
+    <div class="months" id="months"></div>
+    <p class="note" id="weeksNote"></p>
+  </div>
+
+  <h2 id="s-rank">重量の伸び <small>初回 → 自己ベスト</small></h2>
+  <div class="card lst"><div id="rank"></div></div>
+  <p class="note">初回の重量から自己ベストまでに、何kg伸びたかです(2回以上の種目)。タップで種目へ。</p>
+
+</section>
+<section class="pg" data-pg="log">
+<h1 class="pt">履歴</h1>
+  <h2 id="s-ex">全種目の記録 <small id="exCount"></small></h2>
+  <div class="chips" id="chips" role="group" aria-label="部位で絞り込み"></div>
+  <div class="card lst" id="list"></div>
+
+  <h2>保存した記録 <small id="uCount"></small></h2>
+  <div class="card lst" id="ulist"></div>
+
+  <h2>設定</h2>
+  <div class="card chk">
+    <label for="sUrl">スプレッドシート連携URL(Apps Script)<input id="sUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label for="sTok">合言葉(スクリプト側と同じもの)<input id="sTok" type="text" autocomplete="off"></label>
+    <button type="button" class="add" id="sPaste" style="margin-bottom:8px">コピーした接続情報を貼り付けて接続</button>
+    <button type="button" class="add" id="sSave">接続して同期する</button>
+    <details class="rl" id="dSet" style="margin:10px 0"><summary>食事制限の設定</summary>
+    <div class="row"><label for="dAge">年齢<input id="dAge" type="number" inputmode="numeric" min="15" max="90"></label><label for="dH">身長(cm)<input id="dH" type="number" inputmode="decimal" step="0.1" min="120" max="220"></label></div>
+    <div class="row"><label for="dW0">開始体重(kg)<input id="dW0" type="number" inputmode="decimal" step="0.1" min="30" max="200"></label><label for="dWt">目標体重(kg)<input id="dWt" type="number" inputmode="decimal" step="0.1" min="30" max="200"></label></div>
+    <div class="row"><label for="dDl">期限<input id="dDl" type="date"></label><label for="dAct">活動係数<input id="dAct" type="number" inputmode="decimal" step="0.05" min="1.1" max="2.2"></label></div>
+    <div class="row"><label for="dK">基準の上限kcal<input id="dK" type="number" inputmode="numeric" min="1000" max="4000"></label><label for="dP">基準のたんぱく質(g)<input id="dP" type="number" inputmode="numeric" min="60" max="300"></label></div>
+    <div class="row"><label for="dSp">過不足を返す日数<input id="dSp" type="number" inputmode="numeric" min="1" max="14"></label><label for="dFl">上限kcalの下限<input id="dFl" type="number" inputmode="numeric" min="1000" max="3000"></label></div>
+    <div class="row"><label for="dPf">たんぱく質の下限(g)<input id="dPf" type="number" inputmode="numeric" min="60" max="300"></label><label for="dCp">たんぱく質の上乗せ上限(g/日)<input id="dCp" type="number" inputmode="numeric" min="0" max="100"></label></div>
+    <div class="row"><label for="dSt">基準の歩数<input id="dSt" type="number" inputmode="numeric" min="1000" max="40000"></label><label for="dSf">歩数の下限<input id="dSf" type="number" inputmode="numeric" min="0" max="40000"></label></div>
+    <label for="dWs">週次の目標を返す週数<input id="dWs" type="number" inputmode="numeric" min="1" max="8"></label>
+    <label for="dCs">歩数の上乗せ上限(歩/日)<input id="dCs" type="number" inputmode="numeric" min="0" max="10000"></label>
+    <label for="dCk">食べ足りなかった日の上乗せ上限(kcal/日・0なら上乗せなし)<input id="dCk" type="number" inputmode="numeric" min="0" max="1000"></label>
+    <p class="note" id="dOut" style="margin:6px 0 0"></p></details>
+    <div class="row"><button type="button" class="add" id="bkOut">バックアップを出力</button><label class="add" style="text-align:center;cursor:pointer;display:block">バックアップを読込<input id="bkIn" type="file" accept="application/json,.json" hidden></label></div>
+    <p class="note" id="sMsg" style="margin:0">URL未設定のあいだは、この端末にだけ保存します。</p>
+  </div>
+
+  <div class="foot" id="foot"></div>
+</section>
+  <div class="pad"></div>
+</main>
+<nav class="tabbar" aria-label="メニュー"><div>
+<button type="button" class="tb on" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>ホーム</button>
+<button type="button" class="tb" data-tab="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>記録</button>
+<button type="button" class="tb" data-tab="meal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v7a2 2 0 0 0 2 2v9"/><path d="M5 3v6M11 3v6"/><path d="M17 3c-2 2-2 6 0 8v10"/></svg>食事</button>
+<button type="button" class="tb" data-tab="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>成長</button>
+<button type="button" class="tb" data-tab="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>履歴</button>
+</div></nav>
+
+
+<script>
+/* ---------- データ(トレーニングプログラム記録 20回分) ---------- */
+const R=(w,r,n)=>Array.from({length:n||1},()=>[w,r]);
+const S0=[
+{d:'2026-06-17',it:[['ベンチプレス',[[20,15],[20,13],[20,15],[20,12],[20,12]],'スミスマシン'],['チェストプレス',[[13.6,10],[13.6,10],[9.1,12]]],['45度レッグプレス',[[40,15],[40,15],[70,15],[70,23]]]]},
+{d:'2026-06-24',it:[['ヒップアブダクション',[[18.1,20],[18.1,20],[18.1,20],[18.1,30],[22.7,20]]],['ブルガリアンスクワット',R(0,15,2)]]},
+{d:'2026-07-02',it:[['チェストプレス',[[18.1,15],[22.7,15],[22.7,15]]],['ペックフライ',[[9.1,15],[13.6,15],[13.6,15]]],['45度レッグプレス',[[40,15],[70,13],[70,14]]],['ランジ',R(0,15,2)]]},
+{d:'2026-07-08',it:[['レッグカール',R(49.9,15,3)],['45度レッグプレス',[[80,12],[70,15],[70,15]]],['ルーマニアンデッドリフト',R(10,15,2)],['ランジ',[[0,13],[0,10]]]]},
+{d:'2026-07-15',it:[['ベンチプレス',[[20,10],[30,18],[30,15],[30,12]]],['ラットプルダウン',[[22.7,15],[22.7,15],[22.7,20],[22.7,20]]],['45度レッグプレス',[[80,15],[80,12],[80,12]]]]},
+{d:'2026-07-24',it:[['ダンベルプルオーバー',[[6,15],[8,15],[8,15]]],['ペックフライ',[[9.1,15],[9.1,15],[13.6,15],[13.6,15]]],['ベンチプレス',[[20,20],[30,10],[30,10]]],['インクラインベンチプレス',[[20,15],[20,12],[20,15]]]]},
+{d:'2026-08-06',it:[['45度レッグプレス',[[120,15],[120,12],[120,12]]],['レッグカール',[[49.9,15],[59,15],[59,15]]],['ルーマニアンデッドリフト',R(8,12,3)],['ブルガリアンスクワット',[[0,20]]]]},
+{d:'2026-08-12',it:[['ベンチプレス',[[30,8],[30,7],[30,10]]],['インクラインベンチプレス',[[20,8],[20,7],[20,10],[20,10]]],['ショルダープレス',[[9.1,7],[9.1,8],[9.1,12],[9.1,10]]],['レッグレイズ',R(0,10,2)]]},
+{d:'2026-09-02',it:[['ベンチプレス',[[30,10],[30,10],[30,12]]],['ショルダープレス',R(9.1,15,3)],['45度レッグプレス',[[80,15],[80,15],[80,12]]],['ルーマニアンデッドリフト',[[10,15],[15,13]]]]},
+{d:'2026-09-08',it:[['ロー・ロー',[[18.1,15],[22.7,15],[22.7,15]]],['ラットプルダウン',R(27.2,15,3)],['リアレイズ',R(2,15,2)]]},
+{d:'2026-09-17',it:[['ラットプルダウン',[[18.1,15],[18.1,15],[27.2,15],[31.8,15]]],['シーテッドロー',[[18.1,15],[18.1,20]]],['インクラインベンチプレス',[[20,10],[30,12],[30,15],[30,15]]]]},
+{d:'2026-09-24',it:[['ペックフライ',[[9.1,15],[13.6,15],[13.6,12],[13.6,11]]],['ディップス',[[54.4,12],[59,15],[59,10]]],['スミスショルダープレス',[[20,10],[20,11],[20,15]]],['レッグレイズ',[[0,10]]]]},
+{d:'2026-10-07',it:[['マットピラティス',[],'チェストリフト 自重×10'],['ラットプルダウン',[[22.7,30],[31.8,15],[31.8,20],[31.8,18]]],['ルーマニアンデッドリフト',[[9,15],[9,15],[7,15]]],['スクワット',R(20,15,2)]]},
+{d:'2026-10-08',it:[['マットピラティス',[],'ペルビックティルト'],['ショルダープレス',[[9.1,10],[13.6,15],[13.6,20],[13.6,20]]],['リアレイズ',[[9.1,25],[13.6,20],[13.6,20]]],['ディップス',R(63.5,15,2)]]},
+{d:'2026-10-15',it:[['マットピラティス',[],'ペルビックティルト'],['アダクション',[[22.7,20],[31.8,20]]],['45度レッグプレス',R(80,12,3)],['インクラインベンチプレス',[[30,15],[30,10],[30,10]]]]},
+{d:'2026-10-28',it:[['ベンチプレス',[[40,10],[50,6],[50,7]]],['45度レッグプレス',[[80,12],[80,12],[80,12],[40,18]],'4セット目はドロップセット']]},
+{d:'2026-11-04',it:[['モビリティエクササイズ',[],'股関節のヒンジ練習'],['スクワット',[[20,15],[30,15],[30,15]]],['ベンチプレス',[[40,10],[40,8],[40,6]]],['シーテッドロー',[[18.1,15],[22.7,15],[22.7,15]]],['チェストリフト',[[0,10]]]]},
+{d:'2026-11-05',it:[['ペックフライ',[[13.6,15],[18.1,10],[18.1,10]]],['ベンチプレス',R(40,10,3)],['ディップス',R(54.4,10,3)],['プランク',R(0,10,2)]]},
+{d:'2026-11-24',it:[['プッシュアップ',R(0,10,2)],['ベンチプレス',[[40,10],[40,8],[40,10]]],['インクラインベンチプレス',[[20,18],[20,8],[20,15]],'スミスマシン'],['ロー・ロー',[[18.1,15],[22.7,15],[22.7,15]]],['45度レッグプレス',[[80,10],[80,10],[80,12]]]]},
+{d:'2026-11-25',it:[['ラットプルダウン',[[22.7,20],[27.2,15],[27.2,12],[22.7,15]]],['ダンベルショルダープレス',R(6,15,3)],['90-90ブリージング',[[0,10]]],['チェストリフト',R(0,10,2)]]},
+{d:'2026-12-03',it:[['キャット',R(0,10,2)],['プッシュアップ',R(0,10,2)],['インクラインベンチプレス',[[30,10],[30,10],[30,12]],'バーベル'],['ディップス',R(59,5,2)],['ロー・ロー',[[22.7,15],[18.1,20],[18.1,30]]]]}
+];
+
+let S=[],A={},filter='全部',curEx='ベンチプレス',last={xp:0},U=[];
+/* 種目設定: p=部位 k=重量の刻み方(stack=ウェイトスタック10lb刻み / step=kg刻み / bw=自重 / none=数値なし / ambig=数値の意味が不明) */
+const EX={
+'ベンチプレス':{p:'胸',k:'step',s:5},'インクラインベンチプレス':{p:'胸',k:'step',s:5},'チェストプレス':{p:'胸',k:'stack'},'ペックフライ':{p:'胸',k:'stack'},'ディップス':{p:'胸',k:'ambig'},'プッシュアップ':{p:'胸',k:'bw'},
+'ショルダープレス':{p:'肩',k:'stack'},'スミスショルダープレス':{p:'肩',k:'step',s:5},'ダンベルショルダープレス':{p:'肩',k:'step',s:2},'リアレイズ':{p:'肩',k:'stack',noRank:1,note:'2kg→9.1kgで器具が変わった可能性があるため、倍率ランキングから除外'},
+'ラットプルダウン':{p:'背中',k:'stack'},'シーテッドロー':{p:'背中',k:'stack'},'ロー・ロー':{p:'背中',k:'stack'},'ダンベルプルオーバー':{p:'背中',k:'step',s:2},
+'45度レッグプレス':{p:'脚',k:'step',s:10},'レッグカール':{p:'脚',k:'stack'},'ルーマニアンデッドリフト':{p:'脚',k:'step',s:2.5},'スクワット':{p:'脚',k:'step',s:5},'ランジ':{p:'脚',k:'bw'},'アダクション':{p:'脚',k:'stack'},
+'ブルガリアンスクワット':{p:'お尻',k:'bw'},'ヒップアブダクション':{p:'お尻',k:'stack'},
+'キャット':{p:'体幹',k:'bw'},'レッグレイズ':{p:'体幹',k:'bw'},'プランク':{p:'体幹',k:'bw'},'チェストリフト':{p:'体幹',k:'bw'},'90-90ブリージング':{p:'体幹',k:'bw'},
+'ランニングマシン':{p:'有酸素',k:'cardio'},'マットピラティス':{p:'準備',k:'none'},'モビリティエクササイズ':{p:'準備',k:'none'}
+};
+const MEMOS={"ベンチプレス":[["2026-06-17",["スミスマシン","みぞおちにバーが落ちる位置にシートを設定"]],["2026-07-15",["バーベルが目〜鼻の高さにシートを設定","肩甲骨は落として"]],["2026-07-24",["ブリッジの要領で地面を蹴りましょう！"]],["2026-08-12",["肩甲骨は寄せて落としておく"]],["2026-11-04",["下ろし始めは一気に下ろさないようにしましょう！"]],["2026-11-24",["土台は脚から作りましょう！","下腹部"]]],"インクラインベンチプレス":[["2026-08-12",["肩甲骨はあまり動かないように"]],["2026-09-17",["シート3番"]],["2026-10-15",["下ろす際はしっかり耐えながら下ろす！"]],["2026-11-24",["スミスマシンで行う","お腹を締める","お尻をシートにつける"]],["2026-12-03",["シートの角度3番","バーベルを下ろす前に小指側に重さを乗せて胸に負荷を乗せる"]]],"チェストプレス":[["2026-06-17",["シート設定は胸の高さにグリップが揃う位置","肘を遠くに曲げていくイメージです！"]],["2026-07-02",["手首を寝せすぎないこと！"]]],"ペックフライ":[["2026-07-24",["握力は軽く抜いて肘から先は無いものと考えて動かしましょう！"]],["2026-11-05",["可動域2番"]]],"ディップス":[["2026-09-24",["手首と肘が真っ直ぐ","身体を少し丸めて倒す"]],["2026-10-08",["降りていく際に耐えるイメージ"]],["2026-11-05",["胸を丸めてお腹を締めておきましょう！"]],["2026-12-03",["手首の真上に肘を位置します！","身体を丸めて胸に負荷を乗せる"]]],"ショルダープレス":[["2026-08-12",["身体は固めずに軽くリラックスです！"]],["2026-09-02",["肩の挙上に注意","呼吸が荒くなると肩が上がりやすいので、呼吸を整えて動作すると良いです！"]],["2026-10-08",["肩甲骨をシートに押し付ける"]]],"スミスショルダープレス":[["2026-09-24",["シートを立てて軽く胸を張る","肩の前側を鍛えます！"]]],"ダンベルショルダープレス":[["2026-11-25",["シートの角度7番","肩甲骨をシートに押し当てる"]]],"リアレイズ":[["2026-10-08",["滑車は顔の高さに設定"]]],"ラットプルダウン":[["2026-07-15",["抑えパッドを蹴り返す","肘を前に出すことで肩甲骨を落とす","腰に向かって肘を引くイメージ"]],["2026-09-08",["グリップ4番"]],["2026-09-17",["手幅の狭いグリップ"]]],"シーテッドロー":[["2026-09-17",["肘を真っ直ぐ引かずに少し外に引くと良いです！"]]],"ロー・ロー":[["2026-09-08",["骨盤を立てる","胸を張って肩甲骨を軽く引く"]],["2026-12-03",["肩甲骨を落として胸を張る","膝は曲げすぎず軽く曲げる程度","少しゆっくり目で引っ張りましょう！"]]],"45度レッグプレス":[["2026-06-17",["足幅広めで内腿狙い","シートは1番起こしま動作する","お尻を突き出して腿裏、内腿に負荷を乗せる"]],["2026-07-08",["骨盤が動かない範囲でプレスします！"]],["2026-07-15",["膝の内側が嫌な感じがするときな今日のストレッチを行ってください！"]],["2026-09-02",["呼吸のコントロールと骨盤コントロールバッチリでした！！"]],["2026-10-15",["お尻がシートから浮かないこと"]],["2026-10-28",["今日は足幅は少し狭めで前ももも合わせて狙います！","3セット目はドロップセット"]],["2026-11-24",["お尻をシートに押し付けておきます！"]]],"レッグカール":[["2026-07-08",["お尻が浮かないようにお腹に少し力を入れる"]],["2026-08-06",["お尻が浮かないようにします！","お腹を締めて動作しましょう！"]]],"ルーマニアンデッドリフト":[["2026-07-08",["バーベルを使用","股関節から動き出します！"]],["2026-10-07",["緑チューブを柱に巻き重心コントロール","股関節から曲がっていくイメージ","背中は丸まらない"]]],"スクワット":[["2026-10-07",["股関節のヒンジ動作が大切です！","膝と股関節は同じように曲がる"]],["2026-11-04",["脛の角度と上半身の角度が自然と平行になるのが理想です！"]]],"ランジ":[["2026-07-02",["ピンクバンドを使いお尻、腿裏トレーニング"]],["2026-07-08",["後ろに引いた足が外側に向かないように注意しましょう！"]]],"アダクション":[["2026-10-15",["骨盤をあえて寝かせて腹筋が抜けないようにします！"]]],"ブルガリアンスクワット":[["2026-06-24",["片脚をシートに乗せる","膝を軽く曲げ股関節を折り畳み、スクワットを行う"]],["2026-08-06",["ブルガリアン台を使います！"]]],"ヒップアブダクション":[["2026-06-24",["ピン1番","骨盤をある程度立てる","お腹はあまり開かないように"]]],"レッグレイズ":[["2026-08-12",["呼吸に動作を合わせます！"]]],"チェストリフト":[["2026-10-07",["仰向けで膝を立て肩甲骨まで浮かせる","呼吸を続けます！"]],["2026-11-04",["骨盤を後傾させ、上半身は肩甲骨まで浮かせる","息をしっかり吐くこと！"]],["2026-11-25",["背中を床に押し付ける","息を吐く方がメイン"]]],"90-90ブリージング":[["2026-11-25",["膝と股関節90度で呼吸を繰り返します"]]],"キャット":[["2026-12-03",["ウォームアップで毎回やってみてください！"]]]};
+const PARTS=['胸','肩','背中','脚','お尻','体幹','有酸素','準備'];
+const ICON={'胸':'胸','肩':'肩','背中':'背','脚':'脚','お尻':'尻','体幹':'幹','有酸素':'走','準備':'準'};
+
+/* ---------- 計算 ---------- */
+const DAY=864e5;
+const $=id=>document.getElementById(id);
+const fmt=n=>String(Math.round(n*10)/10);
+const comma=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+const e1=(w,r)=>w>0?w*(1+r/30):r;
+const P=s=>{const a=s.split('-').map(Number);return new Date(a[0],a[1]-1,a[2])};
+const md=s=>{const d=P(s);return (d.getMonth()+1)+'/'+d.getDate()};
+const mdd=d=>(d.getMonth()+1)+'/'+d.getDate();
+const monOf=d=>{const x=new Date(d);x.setDate(x.getDate()-((x.getDay()+6)%7));x.setHours(0,0,0,0);return x};
+const lbNext=w=>{const lb=Math.round(w/0.453592/10)*10+10;return Math.round(lb*0.453592*10)/10};
+const nextW=(w,c)=>c.k==='stack'?lbNext(w):w+c.s;
+const setTxt=(w,r)=>w>0?fmt(w)+'kg×'+r:'自重×'+r;
+const isCar=n=>!!(EX[n]&&EX[n].k==='cardio');
+const cp3=s=>s.length>2?[s[0],s[1],s[2]]:[s[0],s[1]];
+const cp3n=s=>s.length>2?[+s[0],+s[1],+s[2]]:[+s[0],+s[1]];
+const kmOf=t=>Math.round(t[0]*t[1]/60*100)/100;
+const stx=(n,t)=>isCar(n)?fmt(t[0])+'km/h'+(t[2]?' 傾斜'+t[2]+'%':'')+'×'+t[1]+'分('+kmOf(t)+'km)':setTxt(t[0],t[1]);
+const topOf=sets=>sets.reduce((b,s)=>!b||e1(s[0],s[1])>e1(b[0],b[1])?s:b,null);
+
+/* ---------- 入力記録をマージ ---------- */
+function build(){
+S=S0.map(s=>({d:s.d,it:s.it.slice()}));
+U.forEach(u=>{
+  let s=S.find(x=>x.d===u.d);if(!s){s={d:u.d,it:[]};S.push(s)}
+  const k=s.it.findIndex(i=>i[0]===u.n);
+  if(k>=0)s.it[k]=[u.n,s.it[k][1].concat(u.sets),s.it[k][2]];else s.it.push([u.n,u.sets.slice()]);
+});
+S.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+A={};
+S.forEach(s=>s.it.forEach(([n,sets,memo])=>{
+  const ok=sets.filter(x=>x[1]!=null);
+  (A[n]=A[n]||{name:n,c:EX[n],ss:[]}).ss.push({d:s.d,sets:ok,memo:memo||'',pr:false});
+}));
+Object.values(A).forEach(a=>{
+  const c=a.c;a.n=a.ss.length;
+  if(c.k==='none'||c.k==='cardio'||!a.ss.some(x=>x.sets.length))return;
+  a.ss.forEach(x=>{x.top=topOf(x.sets);x.m=e1(x.top[0],x.top[1]);x.maxW=Math.max(...x.sets.map(t=>t[0]))});
+  let best=-1,pr=0;
+  a.ss.forEach((x,i)=>{if(x.m>best+1e-9){if(i>0){pr++;x.pr=true}best=x.m;a.best=x.top;a.bestM=x.m;a.bestD=x.d}});
+  a.pr=pr;a.first=a.ss[0].top;a.last=a.ss[a.n-1].top;a.latM=a.ss[a.n-1].m;
+  a.firstW=a.ss[0].maxW;a.bestW=Math.max(...a.ss.map(x=>x.maxW));
+  a.mult=a.firstW>0?a.bestW/a.firstW:null;
+  /* 次の一手: 直近セッションの最大重量で回数を+2(上限12)、12回に届いていれば次の重量×8 */
+  const L=a.ss[a.n-1];
+  if(c.k==='bw'){const br=Math.max(...L.sets.map(t=>t[1]));a.tw=0;a.tr=br+5}
+  else if(c.k!=='ambig'){
+    const rl=Math.max(...L.sets.filter(t=>t[0]===L.maxW).map(t=>t[1]));
+    if(rl>=12){a.tw=nextW(L.maxW,c);a.tr=8}else{a.tw=L.maxW;a.tr=Math.min(rl+2,12)}
+  }
+});
+
+/* ---------- 出席・連続 ---------- */
+const today=new Date();
+const start=monOf(P(S[0].d));
+const idx=d=>Math.round((monOf(d)-start)/(7*DAY));
+const nowI=idx(today);
+const lastI=idx(P(S[S.length-1].d));
+const W=Array.from({length:Math.max(nowI,lastI)+1},()=>0);
+S.forEach(s=>W[idx(P(s.d))]++);
+const nowEmpty=W[nowI]===0&&nowI>=lastI;
+const done=nowEmpty?W.length-1:W.length;
+const attended=W.slice(0,done).filter(x=>x>0).length;
+const rate=Math.round(attended/done*100);
+const gaps=[];W.forEach((c,i)=>{if(c===0&&!(nowEmpty&&i===nowI)){gaps.push(mdd(new Date(start.getTime()+i*7*DAY)))}});
+let run=0,bestRun=0,bestEnd=-1,streakXP=0;
+W.forEach((c,i)=>{if(c>0){run++;if(run>bestRun){bestRun=run;bestEnd=i}if(run>=2)streakXP+=30}else run=0});
+let ci=Math.min(nowI,W.length-1);if(W[ci]===0)ci--;
+let curRun=0;while(ci>=0&&W[ci]>0){curRun++;ci--}
+const bestFirst=S.find(s=>idx(P(s.d))>=bestEnd-bestRun+1&&idx(P(s.d))<=bestEnd).d;
+const bestLast=S.filter(s=>idx(P(s.d))>=bestEnd-bestRun+1&&idx(P(s.d))<=bestEnd).pop().d;
+
+/* ---------- XP・レベル ---------- */
+const prCount=Object.values(A).reduce((t,a)=>t+a.ss.filter(x=>x.pr).length,0);
+const entries=S.reduce((t,s)=>t+s.it.length,0);
+const xp=S.length*100+entries*10+prCount*50+streakXP;
+const lvl=Math.floor(Math.sqrt(xp/100))+1;
+const lo=100*(lvl-1)*(lvl-1),hi=100*lvl*lvl;
+const rankName=lvl>=13?'ダイヤ':lvl>=10?'プラチナ':lvl>=7?'ゴールド':lvl>=4?'シルバー':'ブロンズ';
+const avgXP=Math.round(xp/S.length);
+last={xp:xp,lvl:lvl,rank:rankName};
+const needXP=hi-xp,needN=Math.ceil(needXP/avgXP);
+
+/* ---------- ヘッダー ---------- */
+const ranked=Object.values(A).filter(a=>a.mult&&a.n>=2&&!a.c.noRank&&a.c.k!=='ambig'&&a.c.k!=='bw');
+ranked.sort((x,y)=>y.mult-x.mult);
+const B=A['ベンチプレス'];
+const FL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.6 3.2-1.2 4.6-2.6 6.2C8 9.8 7 11.4 7 13.6A5 5 0 0 0 12 19a5 5 0 0 0 5-5.2c0-1.9-.8-3.2-1.6-4.3-.2 1.2-.8 2-1.7 2.4.5-3.3-.3-6.8-1.7-9.9z"/></svg>';
+$('rankChip').textContent=rankName+' Lv.'+lvl;
+$('lvFill').style.width=Math.round((xp-lo)/(hi-lo)*100)+'%';
+$('lvL').textContent=comma(xp)+'XP ・ Lv.'+lvl+' → Lv.'+(lvl+1)+' まであと '+comma(needXP);
+$('lvR').textContent='約'+needN+'回で到達';
+$('stats').innerHTML=
+ '<span class="stat">'+FL+'連続 <b class="num">'+curRun+'</b>週</span>'+
+ '<span class="stat"><b class="num">'+S.length+'</b>回</span>'+
+ '<span class="stat">ベンチ <b class="num">'+fmt(B.bestW)+'</b>kg</span>';
+
+/* ---------- ナビ ---------- */
+const IC={
+ mis:'<path d="M5 21V4"/><path d="M5 5h13l-2.5 4L18 13H5"/>',
+ rank:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+ ex:'<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+ chk:'<path d="M12 5v14M5 12h14"/>',
+ cut:'<path d="M3 12h4l2-6 4 12 2-6h6"/>'
+};
+
+
+window.showTab=function(t){
+  if(['home','rec','meal','prog','log'].indexOf(t)<0)t='home';
+  document.body.classList.toggle('home',t==='home');
+  document.querySelectorAll('.pg').forEach(p=>p.classList.toggle('on',p.dataset.pg===t));
+  document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  try{localStorage.setItem('gym-tab',t)}catch(e){}
+  window.scrollTo(0,0);
+};
+document.querySelector('.tabbar').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)};
+/* ---------- 今週のミッション ---------- */
+(function(){
+  const ws=monOf(today),we=new Date(ws.getTime()+7*DAY),sun=new Date(ws.getTime()+6*DAY);
+  const td=new Date(today);td.setHours(0,0,0,0);
+  const left=Math.max(0,Math.round((sun-td)/DAY));
+  const wk=S.filter(s=>{const d=P(s.d);return d>=ws&&d<we});
+  const bench=wk.map(s=>(s.it.find(i=>i[0]==='ベンチプレス')||[0,[]])[1]);
+  const c40=Math.max(0,...bench.map(sets=>sets.filter(t=>t[0]>=40&&t[1]>=10).length));
+  const r50=Math.max(0,...bench.flatMap(sets=>sets.filter(t=>t[0]>=50).map(t=>t[1])));
+  const prs=new Set();
+  Object.values(A).forEach(a=>a.ss.forEach(x=>{if(x.pr){const d=P(x.d);if(d>=ws&&d<we)prs.add(a.name)}}));
+  const M=[
+   ['今週1回行く',wk.length,1,'回'],
+   ['今週2回行く',wk.length,2,'回'],
+   ['ベンチ 40kg×10回 を3セット',c40,3,'セット'],
+   ['ベンチ 50kg で8回',r50,8,'回'],
+   ['自己ベストを1種目更新',prs.size,1,'種目']
+  ];
+  const nd=M.filter(m=>m[1]>=m[2]).length;
+  $('misRange').textContent=mdd(ws)+'〜'+mdd(sun)+(left>0?'(残り'+left+'日)':'(最終日)');
+  const CK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  $('mis').innerHTML='<div class="mh"><b class="num">'+nd+' / '+M.length+'</b><span>達成</span></div>'+
+   M.map(m=>{const ok=m[1]>=m[2];return '<div class="ms'+(ok?' done':'')+'"><span class="ck">'+CK+'</span><span class="mt">'+m[0]+'</span><span class="mc num">'+Math.min(m[1],m[2])+'/'+m[2]+m[3]+'</span><span class="track"><i style="width:'+Math.min(100,m[1]/m[2]*100)+'%"></i></span></div>'}).join('')+
+   (wk.length===0?'<div class="alert">今週はまだ0回です。日曜('+mdd(sun)+')までに1回行くと、連続記録が続きます。</div>':'');
+})();
+
+/* ---------- 目標 ---------- */
+(function(){
+  const gw=50,gr=10;
+  const reps=B.ss.flatMap(x=>x.sets.filter(t=>t[0]>=gw).map(t=>t[1]));
+  const cur=reps.length?Math.max(...reps):0;
+  const curD=(B.ss.filter(x=>x.sets.some(t=>t[0]>=gw&&t[1]===cur)).pop()||{}).d;
+  const end=new Date(2026,11,31);
+  const wl=Math.max(0,Math.ceil((end-today)/(7*DAY)));
+  const need=Math.max(0,gr-cur);
+  const pace=wl>0?fmt(Math.ceil(need/wl*10)/10):'-';
+  $('goal').innerHTML=
+   '<div class="gk">ベンチプレス</div><div class="gt num">'+gw+'kg × '+gr+'回</div>'+
+   '<div class="track" role="img" aria-label="'+cur+'回/'+gr+'回"><i style="width:'+Math.min(100,cur/gr*100)+'%"></i></div>'+
+   '<div class="gp"><span>現在 '+gw+'kg × <b class="num">'+cur+'</b>回'+(curD?'('+md(curD)+')':'')+'</span><span>あと<b class="num">'+need+'</b>回</span></div>'+
+   '<div class="facts"><div class="fact"><span>12/31まで</span><b class="num">'+wl+'週</b></div><div class="fact"><span>1週あたり</span><b class="num">+'+pace+'回</b></div></div>'+
+   '<p class="tip">直近のベンチは '+setTxt(B.last[0],B.last[1])+' が最高のセットです。重量を上げる前に、いまの重量で全セットの回数をそろえます。</p>';
+})();
+
+/* ---------- 連続記録 ---------- */
+(function(){
+  const nxt=new Date(monOf(today).getTime()+7*DAY);
+  const msg=W[nowI]>0?'今週は実施済み。来週('+mdd(nxt)+'〜)も行くと'+(curRun+1)+'週連続です。':'今週はまだ0回。日曜までに行くと連続が続きます。';
+  $('sk').innerHTML='<div class="flame">'+FL+'</div><div><div><b class="num">'+curRun+'</b><small>週連続</small></div><p>最長 '+bestRun+'週連続('+md(bestFirst)+'〜'+md(bestLast)+')</p><p>'+msg+'</p></div>';
+  $('weeks').innerHTML=W.map((c,i)=>{
+    const d=new Date(start.getTime()+i*7*DAY),lab=mdd(d)+'の週';
+    const isNow=i===nowI,cl=c>=2?'b2':c===1?'b1':(isNow?'bn':'');
+    return '<i class="bar '+cl+(isNow?' cur':'')+'" role="img" aria-label="'+lab+' '+c+'回"></i>';
+  }).join('');
+  $('wlab').innerHTML=W.map((c,i)=>{
+    const d=new Date(start.getTime()+i*7*DAY),pm=i?new Date(start.getTime()+(i-1)*7*DAY).getMonth():-1;
+    if(i===nowI)return '<span class="now"><b>今</b></span>';
+    return '<span>'+(d.getMonth()!==pm&&i<nowI-1?'<b>'+(d.getMonth()+1)+'月</b>':'')+'</span>';
+  }).join('');
+  const mc={};S.forEach(s=>{const m=P(s.d).getMonth()+1;mc[m]=(mc[m]||0)+1});
+  $('months').innerHTML=Object.keys(mc).map(m=>'<div class="mo'+(mc[m]<=2?' low':'')+'"><b class="num">'+mc[m]+'</b><span>'+m+'月</span></div>').join('');
+  $('weeksNote').textContent='全'+done+'週のうち'+attended+'週で実施('+rate+'%)。空白の週: '+gaps.join('、')+'。週2回の週もあるため、トレーニング回数÷週数とは一致しません。';
+})();
+
+/* ---------- ランキング ---------- */
+(function(){
+  const R=ranked.map(a=>({a:a,g:Math.round((a.bestW-a.firstW)*10)/10})).sort((x,y)=>y.g-x.g||y.a.mult-x.a.mult);
+  const mx=Math.max(1,...R.map(r=>r.g)),tot=Math.round(R.reduce((q,r)=>q+Math.max(0,r.g),0)*10)/10;
+  $('rank').innerHTML=R.map((r,i)=>{
+    const a=r.a,up=r.g>0;
+    return '<button class="rk" data-go="'+a.name+'"><span class="nm">'+(i<3&&up?['🥇','🥈','🥉'][i]+' ':'')+a.name+'</span><span class="mv num">'+(up?'+'+fmt(r.g)+'kg':'±0')+'</span><span class="sub"><b class="num" style="color:var(--ink);font-size:17px">'+fmt(a.firstW)+'kg → '+fmt(a.bestW)+'kg</b></span><span class="track"><i style="width:'+Math.max(4,Math.max(0,r.g)/mx*100)+'%"></i></span></button>';
+  }).join('');
+})();
+
+/* ---------- 種目リスト ---------- */
+function spark(vals){
+  const w=300,h=64,p=8;
+  if(vals.length<2)return '<svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true"><line x1="'+p+'" x2="'+(w-p)+'" y1="'+(h/2)+'" y2="'+(h/2)+'" stroke="var(--line)" stroke-width="2" stroke-dasharray="5 5"/><circle class="sp-d" cx="'+p+'" cy="'+(h/2)+'" r="5"/></svg>';
+  const mn=Math.min(...vals),mx=Math.max(...vals),rg=mx-mn||1;
+  const pts=vals.map((v,i)=>[p+i*(w-2*p)/(vals.length-1),h-p-(v-mn)/rg*(h-2*p)]);
+  const line=pts.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ');
+  const area='M'+pts[0][0]+','+(h-p)+' L'+line.replace(/ /g,' L')+' L'+pts[pts.length-1][0]+','+(h-p)+' Z';
+  const bi=vals.indexOf(mx),l=pts[pts.length-1];
+  return '<svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true"><path class="sp-a" d="'+area+'"/><polyline class="sp-l" points="'+line+'" vector-effect="non-scaling-stroke"/><circle class="sp-b" cx="'+pts[bi][0]+'" cy="'+pts[bi][1]+'" r="5"/><circle class="sp-d" cx="'+l[0]+'" cy="'+l[1]+'" r="4.5"/></svg>';
+}
+const lab=(t,bw)=>t?(bw?t[1]+'回':fmt(t[0])+'kg×'+t[1]):'-';
+
+function item(a){
+  const c=a.c,bw=c.k==='bw';
+  const last=md(a.ss[a.n-1].d);
+  let right,body='';
+  if(c.k==='cardio'){
+    const L=a.ss[a.n-1],tk=a.ss.reduce((s,x)=>s+x.sets.reduce((u,q)=>u+kmOf(q),0),0),tm=a.ss.reduce((s,x)=>s+x.sets.reduce((u,q)=>u+q[1],0),0);
+    right='<b class="num">'+(L.sets.length?L.sets.map(q=>fmt(q[0])+'km/h'+(q[2]?' 傾斜'+q[2]+'%':'')+'×'+q[1]+'分').join(' / '):'-')+'</b><span>累計 '+(Math.round(tk*10)/10)+'km</span>';
+    body='<div class="trio"><div><span>回数</span><b class="num">'+a.n+'回</b></div><div><span>累計距離</span><b class="num">'+(Math.round(tk*10)/10)+'km</b></div><div><span>累計時間</span><b class="num">'+tm+'分</b></div></div><p class="once">有酸素は成長の判定・ランキングの対象外です。速度・傾斜・時間から、距離・歩数・消費kcalを推定しています。</p>';
+  }else if(c.k==='none'){
+    right='<b>-</b><span>記録なし</span>';
+    body='<p class="once">重量・回数のない種目です。'+a.ss.map(x=>md(x.d)+(x.memo?'('+x.memo+')':'')).join('、')+'</p>';
+  }else if(c.k==='ambig'){
+    right='<b class="num">'+fmt(a.bestW)+'kg</b><span>判定なし</span>';
+    body='<div class="spark">'+spark(a.ss.map(x=>x.maxW))+'</div><div class="trio"><div><span>初回</span><b class="num">'+lab(a.first)+'</b></div><div><span>最大</span><b class="num">'+fmt(a.bestW)+'kg</b></div><div><span>直近</span><b class="num">'+lab(a.last)+'</b></div></div>'+
+       '<p class="warn">kgの意味(補助か負荷か)が未確認のため、成長の判定と目標は出していません。</p>';
+  }else{
+    const pct=Math.round(a.latM/a.bestM*100);
+    right='<b class="num">'+lab(a.best,bw)+'</b><span>'+(a.n>1?'直近はベストの'+pct+'%':'1回のみ')+'</span>';
+    body='<div class="spark">'+spark(a.n>1?a.ss.map(x=>x.m):[a.ss[0].m])+'</div>'+
+       '<div class="trio"><div><span>初回</span><b class="num">'+lab(a.first,bw)+'</b></div><div class="pr"><span>自己ベスト'+(a.pr>0?'(更新'+a.pr+'回)':'')+'</span><b class="num">'+lab(a.best,bw)+'</b></div><div><span>直近</span><b class="num">'+lab(a.last,bw)+'</b></div></div>'+
+       '<div class="next"><span>次の一手</span><span class="gv num">'+(bw?a.tr+'回':fmt(a.tw)+'kg × '+a.tr)+'</span></div>';
+    if(a.n===1)body+='<p class="once">まだ1回だけ。2回目を記録すると、成長グラフが描かれます。</p>';
+    if(c.note)body+='<p class="once">'+c.note+'</p>';
+  }
+  if(c.k!=='none'){body+='<button type="button" class="rec" data-rec="'+a.name+'">この種目を記録する</button>';
+  }
+  const rows=a.ss.slice().reverse().map(x=>'<tr><td class="num">'+md(x.d)+'</td><td>'+(x.sets.length?x.sets.map(t=>stx(a.name,t)).join(' / '):'')+(x.pr?'<span class="pr1">PR</span>':'')+(x.memo?'<br><span class="es">'+x.memo+'</span>':'')+'</td></tr>').join('');
+  return '<details class="ex" data-ex="'+a.name+'"><summary><span class="ic" aria-hidden="true">'+ICON[c.p]+'</span><span><span class="en">'+a.name+'</span><br><span class="es">'+c.p+' ・ '+a.n+'回 ・ 最終 '+last+'</span></span><span class="er">'+right+'</span><i class="chev" aria-hidden="true"></i></summary><div class="body">'+body+'<table><tbody>'+rows+'</tbody></table></div></details>';
+}
+
+function renderList(){
+  const opened=new Set([...document.querySelectorAll('details[data-ex][open]')].map(x=>x.dataset.ex));
+  const names=Object.keys(A).filter(n=>filter==='全部'||A[n].c.p===filter);
+  names.sort((x,y)=>A[y].n-A[x].n||Object.keys(EX).indexOf(x)-Object.keys(EX).indexOf(y));
+  $('list').innerHTML=names.map(n=>item(A[n])).join('');
+  [...document.querySelectorAll('details[data-ex]')].forEach(x=>{if(opened.has(x.dataset.ex))x.open=true});
+  $('chips').innerHTML=['全部'].concat(PARTS).map(p=>{
+    const n=Object.keys(A).filter(k=>p==='全部'||A[k].c.p===p).length;
+    return '<button class="chip" aria-pressed="'+(p===filter)+'" data-f="'+p+'">'+p+' '+n+'</button>';
+  }).join('');
+}
+$('exCount').textContent='('+Object.keys(A).length+'種目 ・ タップで詳細)';
+$('chips').onclick=e=>{const b=e.target.closest('[data-f]');if(b){filter=b.dataset.f;renderList()}};
+$('rank').onclick=e=>{
+  const b=e.target.closest('[data-go]');if(!b)return;
+  showTab('log');filter='全部';renderList();
+  const el=[...document.querySelectorAll('[data-ex]')].find(x=>x.dataset.ex===b.dataset.go);
+  if(el){el.open=true;el.scrollIntoView({behavior:'auto',block:'start'})}
+};
+renderList();
+
+/* ---------- 記録入力 ---------- */
+(function(){
+  const sel=$('cSel'),box=$('sets'),out=$('cOut');
+  const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const opts=Object.keys(EX).filter(n=>EX[n].k!=='none');
+  sel.innerHTML=opts.map(n=>'<option>'+n+'</option>').join('');
+  sel.value=curEx;
+  if(!$('cDate').value)$('cDate').value=ymd(today);
+  $('cDate').max=ymd(today);
+  const stp=(k,v,lab)=>'<div class="st"><button type="button" data-st="'+k+'" data-d="-1" aria-label="'+lab+'を減らす">−</button><input class="v" data-f="'+k+'" type="number" inputmode="'+(k==='w'?'decimal':'numeric')+'" step="'+(k==='w'?(isCar(sel.value)?'0.5':'0.1'):'1')+'" min="0" value="'+v+'" aria-label="'+lab+'"><button type="button" data-st="'+k+'" data-d="1" aria-label="'+lab+'を増やす">＋</button></div>';
+  const row=(i,w,r,ic)=>{const bw=EX[sel.value].k==='bw',cd=isCar(sel.value);
+    return '<div class="sr'+(cd?' c3':'')+'"><span class="sn">'+(i+1)+'</span>'+(bw?'<div class="bwl" data-f0="1">自重</div>':stp('w',w,(i+1)+'セット目の'+(isCar(sel.value)?'速度':'重量')))+stp('r',r,(i+1)+'セット目の'+(isCar(sel.value)?'時間':'回数'))+(cd?stp('i',ic||0,(i+1)+'セット目の傾斜'):'')+'<button type="button" data-rm="'+i+'" aria-label="このセットを消す">×</button></div>'};
+  function fill(sets){box.innerHTML=sets.map((s,i)=>row(i,s[0],s[1],s[2])).join('')}
+  function memo(){
+    const m=MEMOS[sel.value]||[];
+    if(!m.length){$('mm').innerHTML='';return}
+    const lastM=m[m.length-1],older=m.slice(0,-1).reverse();
+    const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const blk=(x)=>x[1].map(s=>'<p>'+esc(s)+'</p>').join('');
+    $('mm').innerHTML='<div class="mh"><span>📝 メモ(機械の位置・フォーム)</span><span>'+md(lastM[0])+'</span></div>'+blk(lastM)+
+      (older.length?'<details><summary>過去のメモ '+older.length+'件</summary>'+older.map(x=>'<div class="old"><b>'+md(x[0])+'</b>'+blk(x)+'</div>').join('')+'</details>':'');
+  }
+  function lastShow(){
+    const a=A[sel.value],d=$('cDate').value,el=$('lastBox');
+    const prev=a&&a.ss.filter(x=>x.d<d&&x.sets.length).pop();
+    if(!prev){el.innerHTML=a?'':'<span class="lh">前回の記録なし</span>';return}
+    el.innerHTML='<div class="lh">前回 '+md(prev.d)+'</div><div class="ls">'+prev.sets.map(s=>stx(sel.value,s)).join(' / ')+'</div>';
+  }
+  function prefill(){
+    memo();lastShow();
+    const a=A[sel.value],cd=isCar(sel.value);
+    $('shW').textContent=cd?'速度(km/h)':'重量(kg)';$('shR').textContent=cd?'時間(分)':'回数';$('shI').style.display=cd?'':'none';document.querySelector('.shead').classList.toggle('c3',cd);
+    if(a&&a.ss.length&&a.ss[a.n-1].sets.length)fill(a.ss[a.n-1].sets.map(cp3));
+    else fill(cd?[[5,30,0]]:[[0,10],[0,10],[0,10]]);
+  }
+  function read(){return [...box.querySelectorAll('.sr')].map(r=>{const w=r.querySelector('input[data-f="w"]'),q=r.querySelector('input[data-f="r"]');const ii=r.querySelector('input[data-f="i"]');return ii?[w?(parseFloat(w.value)||0):0,parseInt(q.value,10)||0,parseInt(ii.value,10)||0]:[w?(parseFloat(w.value)||0):0,parseInt(q.value,10)||0]})}
+  function quick(){
+    const seen=[];
+    S.slice().reverse().forEach(s=>s.it.slice().reverse().forEach(i=>{if(EX[i[0]]&&EX[i[0]].k!=='none'&&!seen.includes(i[0]))seen.push(i[0])}));
+    const list=seen.slice(0,8);
+    if(!list.includes(sel.value))list.unshift(sel.value);
+    $('qk').innerHTML=list.map(n=>'<button type="button" data-q="'+n+'" aria-pressed="'+(n===sel.value)+'">'+n+'</button>').join('');
+  }
+  function today0(){
+    const d=$('cDate').value,s=S.find(x=>x.d===d),items=s?s.it.filter(i=>i[1].length):[];
+    const isT=d===ymd(today);
+    $('tdy').innerHTML='<div class="tdh"><b>'+(isT?'今日':md(d))+'の記録</b><span>'+(items.length?items.length+'種目 ・ タップで読み込み':'')+'</span></div>'+
+      (items.length?items.map(i=>'<button type="button" class="td" data-td="'+i[0]+'"><b>'+i[0]+'</b><span class="num">'+i[1].map(t=>stx(i[0],t)).join(' / ')+'</span></button>').join(''):'<p class="tde">まだ保存した記録はありません。</p>');
+  }
+  $('tdy').onclick=e=>{
+    const b=e.target.closest('[data-td]');if(!b)return;
+    const s=S.find(x=>x.d===$('cDate').value),it=s&&s.it.find(i=>i[0]===b.dataset.td);if(!it)return;
+    sel.value=b.dataset.td;curEx=sel.value;memo();lastShow();fill(it[1].map(cp3));quick();
+  };
+  $('cDate').onchange=()=>{today0();lastShow()};
+  today0();
+  $('qk').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;sel.value=b.dataset.q;curEx=sel.value;prefill();quick()};
+  prefill();quick();
+  globalThis.loadPlan=(n,sets)=>{sel.value=n;curEx=n;memo();lastShow();$('shW').textContent=isCar(n)?'速度(km/h)':'重量(kg)';$('shR').textContent=isCar(n)?'時間(分)':'回数';$('shI').style.display=isCar(n)?'':'none';document.querySelector('.shead').classList.toggle('c3',isCar(n));fill(sets);quick();showTab('rec');$('s-chk').scrollIntoView({behavior:'auto',block:'start'})};
+  sel.onchange=()=>{curEx=sel.value;prefill();quick()};
+  $('addSet').onclick=()=>{const s=read();s.push(s.length?s[s.length-1]:[0,10]);fill(s)};
+  const lbPrev=w=>{const lb=Math.round(w/0.453592/10)*10-10;return lb<=0?0:Math.round(lb*0.453592*10)/10};
+  const bump=(k,v,d)=>{
+    if(k==='i')return Math.max(0,Math.min(15,(parseInt(v,10)||0)+d));
+    if(isCar(sel.value))return k==='r'?Math.max(1,(parseInt(v,10)||0)+d*5):Math.max(0,Math.round(((parseFloat(v)||0)+d*0.5)*10)/10);
+    if(k==='r')return Math.max(1,(parseInt(v,10)||0)+d);
+    const c=EX[sel.value],w=parseFloat(v)||0;
+    if(c.k==='stack')return d>0?lbNext(w):lbPrev(w);
+    const s=c.s||2.5;return Math.max(0,Math.round((w+d*s)*10)/10);
+  };
+  box.onclick=e=>{const st=e.target.closest('[data-st]');
+    if(st){const inp=st.parentNode.querySelector('input');inp.value=bump(st.dataset.st,inp.value,+st.dataset.d);return}
+    const b=e.target.closest('[data-rm]');if(!b)return;const s=read();s.splice(+b.dataset.rm,1);fill(s.length?s:[[0,10]])};
+  $('list').onclick=e=>{
+    const b=e.target.closest('[data-rec]');if(!b)return;
+    curEx=b.dataset.rec;sel.value=curEx;prefill();quick();
+    showTab('rec');$('tdy').scrollIntoView({behavior:'auto',block:'start'});
+  };
+  $('f').onsubmit=e=>{
+    e.preventDefault();
+    const n=sel.value,d=$('cDate').value;
+    const sets=read().filter(s=>s[1]>=1&&s[0]>=0);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||P(d)>today){out.className='out';out.textContent='日付を確認してください(未来の日付は入れられません)。';return}
+    if(!sets.length){out.className='out';out.textContent='回数が1以上のセットを1つ以上入れてください。';return}
+    const key=JSON.stringify(sets.map(cp3n));
+    if(U.some(u=>u.d===d&&u.n===n&&JSON.stringify(u.sets)===key)){
+      out.className='out';out.innerHTML='<b class="big2 num">保存済みです</b>同じ内容がすでに保存されています。セットを足す場合は、値を変えるか「＋セットを追加」を使ってください。';
+      toast('すでに保存済みです','同じ日・同じ内容','ng');return}
+    const old=U.filter(u=>u.d===d&&u.n===n);
+    old.forEach(u=>{U=U.filter(x=>x.id!==u.id);persist({op:'del',id:u.id})});
+    out.className='out';out.innerHTML=addEntry(n,d,sets)+(old.length?'<br><span class="es">同じ日の同じ種目は、前回の保存内容を置き換えました。</span>':'');
+    const _m=BODY.logs.some(l=>l.d===isoD(new Date()));
+    toast(old.length?'上書き保存しました ✓':'保存しました ✓',_m?n+'  '+sets.map(s=>stx(n,s)).join(' / '):'最後に体重測定も入力してください ↓');
+    const gb=document.querySelector('#f .go');
+    if(gb){gb.classList.add('ok');gb.textContent='✓ 登録しました';setTimeout(()=>{gb.classList.remove('ok');gb.textContent='登録する'},2500)}
+  };
+  /* 入力履歴 */
+  $('uCount').textContent=U.length?'('+U.length+'件)':'';
+  $('ulist').innerHTML=U.length?U.slice().sort((x,y)=>x.d<y.d?1:x.d>y.d?-1:0).map(u=>
+    '<div class="ur"><b>'+md(u.d)+' '+u.n+'</b><span class="num">'+u.sets.map(t=>stx(u.n,t)).join(' / ')+'</span><button type="button" data-del="'+u.id+'">削除</button></div>').join(''):'<p class="note" style="margin:14px 0">まだ入力した記録はありません。</p>';
+  $('ulist').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;delEntry(b.dataset.del)};
+})();
+
+/* ---------- 注記 ---------- */
+$('foot').innerHTML=
+ '<div><b>ポイント(XP)の計算:</b> トレーニング1回 +100、記録した種目1つ +10、自己ベスト更新1回 +50、2週目以降の連続週 +30。いまの内訳は、'+S.length+'回で'+comma(S.length*100)+'、種目'+entries+'件で'+comma(entries*10)+'、自己ベスト更新'+prCount+'回で'+comma(prCount*50)+'、連続週で'+comma(streakXP)+'、合計'+comma(xp)+'XPです。</div>'+
+ '<div>レベルは Lv.n に 100×(n−1)² XP が必要です。ランクはLv.1〜3 ブロンズ、4〜6 シルバー、7〜9 ゴールド、10〜12 プラチナ、13以上 ダイヤです。「約◯回で到達」は1回あたりの平均'+avgXP+'XPで計算しています。</div>'+
+ '<div>推定1RM = 重量 ×(1 + 回数 ÷ 30)。自己ベストは推定1RMで比べ、自重種目は回数で比べています。</div>'+
+ '<div>入力欄で保存した記録は、この端末と連携したスプレッドシートに保存され、集計・ポイント・ミッションに反映されます。</div>'+
+ '<div>入力ミスと判断して補正した値: 8/12 ベンチ3セット目「3kg」→30kg、11/24 ベンチ3セット目「4kg」→40kg。9/17 シーテッドロー3セット目は回数が空欄のため除外。ベンチの6/17とインクラインの11/24はスミスマシンです。</div>';
+}
+
+/* ---------- 保存・同期(スプレッドシート) ---------- */
+const LSK='gym-entries-v2',QK='gym-queue-v2',CK='gym-sheet-conf-v2';
+function clean(arr){
+  if(!Array.isArray(arr))return [];
+  return arr.filter(u=>u&&typeof u.id==='string'&&typeof u.n==='string'&&EX[u.n]&&EX[u.n].k!=='none'&&/^\d{4}-\d{2}-\d{2}$/.test(u.d)&&Array.isArray(u.sets)&&u.sets.length>0&&u.sets.every(s=>Array.isArray(s)&&(s.length<3||(Number.isInteger(+s[2])&&s[2]>=0&&s[2]<=15))&&isFinite(s[0])&&s[0]>=0&&s[0]<=1000&&Number.isInteger(+s[1])&&s[1]>=1&&s[1]<=500)).slice(0,2000)
+   .map(u=>({id:u.id.slice(0,40),d:u.d,n:u.n,sets:u.sets.map(cp3n)}));
+}
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){try{if(typeof toast==='function')toast('保存できませんでした','端末の保存容量が不足しています。履歴タブでバックアップを出力してください','ng')}catch(_){}return false}}};
+let Q=ls.get(QK,[]),CONF=ls.get(CK,{url:'',token:''}),busy=false;
+const stat=m=>{const el=$('uStat');if(el)el.textContent=m?'('+m+')':''};
+function connected(){return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(CONF.url||'')}
+async function call(body){
+  const r=await fetch(CONF.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({token:CONF.token||''},body))});
+  const j=await r.json();if(!j||j.ok===false)throw new Error((j&&j.error)||'error');return j;
+}
+async function flush(){
+  if(!connected()||busy)return;
+  busy=true;
+  try{
+    while(Q.length){
+      if(Q[0].op==='add'&&Q.length>1&&Q[1].op==='add'){
+        let n=0;while(n<40&&n<Q.length&&Q[n].op==='add')n++;
+        await call({op:'addmany',entries:Q.slice(0,n).map(o=>o.entry)});Q.splice(0,n);ls.set(QK,Q);
+      }else{await call(Q[0]);Q.shift();ls.set(QK,Q)}
+    }
+    let j=await call({op:'list'});
+    let remote=clean(j.entries);
+    /* 端末にあってシートにない記録は、上書き前に必ず送る(消失防止) */
+    const rid=new Set(remote.map(u=>u.id)),miss=U.filter(u=>!rid.has(u.id));
+    if(miss.length){
+      for(let i=0;i<miss.length;i+=40)await call({op:'addmany',entries:miss.slice(i,i+40)});
+      j=await call({op:'list'});remote=clean(j.entries);
+      const r2=new Set(remote.map(u=>u.id));
+      U.forEach(u=>{if(!r2.has(u.id))remote.push(u)});
+    }
+    U=remote;ls.set(LSK,U);build();
+    stat('スプレッドシートと同期済み');
+  }catch(e){stat('同期できません・この端末には保存済み(後で自動再送)')}
+  busy=false;
+}
+function persist(op){
+  ls.set(LSK,U);
+  if(op&&connected()){Q.push(op);ls.set(QK,Q);stat('同期中');flush()}
+  else if(!connected())stat('この端末にのみ保存(スプレッドシート未連携)');
+}
+function delEntry(id){U=U.filter(u=>u.id!==id);persist({op:'del',id:id});build()}
+let toastT=0;
+function toast(m,sub,cls){
+  const el=$('toast');el.className=cls||'';
+  el.innerHTML=m+(sub?'<small></small>':'');
+  const s=el.querySelector('small');if(s)s.textContent=sub;
+  void el.offsetWidth;el.classList.add('show');
+  clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2800);
+}
+function addEntry(n,d,sets){
+  const prev=last.xp,pre=A[n]?A[n].bestM:null,k0=A[n]?A[n].n:0;
+  const en={id:'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),d:d,n:n,sets:sets.map(cp3)};
+  U.push(en);curEx=n;persist({op:'add',entry:en});build();
+  const a=A[n],x=a.ss.find(s=>s.d===d),gain=last.xp-prev;
+  const g='<span class="num">+'+comma(gain)+'XP</span> 合計 '+comma(last.xp)+'XP('+last.rank+' Lv.'+last.lvl+')';
+  if(a.c.k==='cardio'){const dk=Math.round(x.sets.reduce((s,q)=>s+kmOf(q),0)*100)/100;return '<b class="big2 num">保存しました</b>この日 '+dk+'km('+x.sets.reduce((s,q)=>s+q[1],0)+'分)。<br>歩数の推定 '+comma(tmSteps(d))+'歩(目標'+comma(PLAN.steps)+'歩まで'+(tmSteps(d)>=PLAN.steps?'達成':'あと'+comma(PLAN.steps-tmSteps(d))+'歩')+')。<br>消費 約'+comma(tmKcal(d))+'kcal(安静時を除く)'+(typeof renderMeals==='function'?(renderMeals(),''):'')+'。'+g}
+  if(a.c.k==='ambig')return '<b class="big2 num">保存しました</b>この種目はkgの意味が未確認のため、成長の判定は出しません。'+g;
+  if(!k0)return '<b class="big2 num">初記録</b>'+setTxt(x.top[0],x.top[1])+'を保存。次回の記録から比較できます。'+g;
+  if(x.pr)return '<b class="big2 num">自己ベスト更新</b>推定1RM '+fmt(x.m)+'(それまでのベスト '+fmt(pre)+')。'+g;
+  return '<b class="big2 num">保存しました</b>この日の最高セット '+setTxt(x.top[0],x.top[1])+'は、ベストの'+Math.round(x.m/a.bestM*100)+'%です。'+g;
+}
+/* 設定・バックアップ */
+$('sUrl').value=CONF.url||'';$('sTok').value=CONF.token||'';
+$('sPaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).trim().split(/\s+/);const u=t.find(x=>/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(x)),k=t.find(x=>x!==u&&x.length>5);if(!u||!k){$('sMsg').textContent='コピーした内容に、URLと合言葉が見つかりません。';return}$('sUrl').value=u;$('sTok').value=k;$('sSave').click()}catch(e){$('sMsg').textContent='貼り付けを許可してください。許可されない場合は、2つの欄に手で入れてください。'}};
+$('sSave').onclick=()=>{CONF={url:$('sUrl').value.trim(),token:$('sTok').value.trim()};ls.set(CK,CONF);
+  if(!connected()){$('sMsg').textContent='URLは https://script.google.com/macros/s/…/exec の形で入れてください。';return}
+  $('sMsg').textContent='接続を確認しています…';
+  (async()=>{try{
+    const j=await call({op:'list'});const remote=clean(j.entries);
+    const ids=new Set(remote.map(u=>u.id));
+    U.filter(u=>!ids.has(u.id)).forEach(u=>Q.push({op:'add',entry:u}));ls.set(QK,Q);
+    $('sMsg').textContent='接続できました。この端末の未送信分も送ります。';await flush();
+  }catch(e){$('sMsg').textContent='接続できません。URL・公開設定・合言葉を確認してください。'}})();
+};
+$('bkOut').onclick=()=>{
+  const blob=new Blob([JSON.stringify({entries:U,body:BODY,meals:MEALS.map(m=>{const c=Object.assign({},m);delete c.img;delete c.ph;return c})},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  const d=new Date();a.download='筋トレ記録バックアップ_'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('bkIn').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  f.text().then(s=>{
+    const J=JSON.parse(s)||{};
+    if(J.body){const nb=cleanBody(J.body),have=new Set(BODY.logs.map(l=>l.d));nb.logs.forEach(l=>{if(!have.has(l.d))BODY.logs.push(l)});Object.keys(nb.wk).forEach(k=>{if(!BODY.wk[k])BODY.wk[k]=nb.wk[k]});BODY.logs.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);saveBody()}
+    if(Array.isArray(J.meals)){const mi=new Set(MEALS.map(m=>m.id));J.meals.forEach(m=>{if(m&&m.id&&!mi.has(m.id)&&/^\d{4}-\d{2}-\d{2}$/.test(m.d)&&isFinite(m.k)&&isFinite(m.p))MEALS.push({id:String(m.id),d:m.d,t:String(m.t||''),n:String(m.n||''),k:+m.k,p:+m.p})});saveMeals();renderMeals()}
+    const add=clean(J.entries),ids=new Set(U.map(u=>u.id));
+    const nu=add.filter(u=>!ids.has(u.id));
+    nu.forEach(u=>{U.push(u);if(connected())Q.push({op:'add',entry:u})});
+    ls.set(LSK,U);ls.set(QK,Q);build();flush();$('sMsg').textContent=nu.length+'件を取り込みました。';
+  }).catch(()=>{$('sMsg').textContent='読み込めませんでした。'});
+  e.target.value='';
+};
+
+/* ---------- 減量プラン(体組成・週間チェック) ---------- */
+const NOW=new Date();
+const BK='gym-body-v1';
+const PLAN={start:'2026-11-27',w0:78.5,bf0:26.9,mu0:54.3,lean:57.4,bfT:15,kcal:1800,prot:140,steps:8000,perWk:0.4,muMin:53.5,wk1:'2026-11-23'};
+const pad2=n=>String(n).padStart(2,'0');
+const isoD=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const numOr=v=>{const n=parseFloat(v);return isFinite(n)?n:null};
+function cleanBody(b){
+  const o={logs:[],wk:{}};
+  if(!b||typeof b!=='object')return o;
+  if(Array.isArray(b.logs))b.logs.forEach(l=>{
+    if(!l||!/^\d{4}-\d{2}-\d{2}$/.test(l.d))return;
+    const w=numOr(l.w);if(w==null||w<30||w>200)return;
+    const r={d:l.d,w:w};
+    [['bf',3,60],['mu',20,90],['ws',40,200]].forEach(([k,lo,hi])=>{const v=numOr(l[k]);if(v!=null&&v>=lo&&v<=hi)r[k]=v});
+    o.logs.push(r);
+  });
+  if(b.wk&&typeof b.wk==='object')Object.keys(b.wk).forEach(k=>{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(k))return;
+    const v=b.wk[k]||{};o.wk[k]={p:Math.max(0,Math.min(7,v.p|0)),st:Math.max(0,Math.min(7,v.st|0))};
+  });
+  o.logs.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  return o;
+}
+let BODY=cleanBody(ls.get(BK,null));
+if(!BODY.logs.length)BODY.logs.push({d:'2026-11-27',w:78.5,bf:26.9,mu:54.3});
+const saveBody=()=>ls.set(BK,BODY);
+function planMilestones(){
+  const fat0=PLAN.w0*PLAN.bf0/100,st=P(PLAN.start),out=[];
+  for(let i=0;i<=7;i++){
+    const w=PLAN.w0-PLAN.perWk*4*i,fat=fat0-PLAN.perWk*4*i;
+    out.push({d:new Date(st.getTime()+28*i*DAY),w:w,bf:fat/w*100});
+  }
+  return out;
+}
+
+/* ---------- 食事記録(写真・概算) ---------- */
+const MK='gym-meal-v1';
+const MT=[['寿司','1皿 約100kcal・3枚ずつ選択',1500,60,1,'外'],['パスタ トマトソース','',650,18,0,'外'],['パスタ 和風ソース','きのこ・ツナ・しらす系',620,20,0,'外'],['そば','',400,14,0,'外'],['うどん','',450,14,0,'外'],['ラーメン','',650,22,0,'外'],['つけ麺','',880,28,0,'外'],['担々麺','',820,25,0,'外'],['チキン南蛮定食','',900,40,0,'外'],['カレー','',800,18,0,'外'],['焼肉(赤身300g+ご飯普通)','塩・ナムル付き',1000,65,1,'外'],['チキン南蛮(ご飯半分)','タルタル少なめ',780,38,1,'外'],['コンビニ運転中セット','おにぎり2+サラダチキン+プロテイン',600,45,1,'外'],['ソイラテ','スタバ ベンティ',280,14,1,'外'],['オーツミルクラテ','スタバ ベンティ',330,7,1,'外'],['アイスオレ','カフェ 通常サイズ',160,7,1,'外'],['高タンパク','焼き鳥・刺身・鍋',600,45,0,'外'],
+['ご飯+味噌汁+主菜','焼き魚・肉など',650,35,0,'家'],['自炊・作り置き','鶏むね+ご飯など',650,45,0,'家'],['納豆卵ご飯','',450,18,0,'家'],['丼もの','',750,28,0,'家'],['麺類','',600,20,0,'家'],['家カレー','',800,22,0,'家'],['鍋','',600,40,0,'家'],['サラダ・軽め','',300,15,0,'家'],
+['軽め','サラダ・おにぎり',450,20,0,'*'],['プロテイン','1杯',120,20,1,'*'],['間食','',200,3,0,'*']];
+let mCat='外';
+function mzOf(i){return MT[i]&&MT[i][4]?1:mZ}
+const IMGMAX=60,PHMAX=4,IP='gym-img-';
+/* 写真はIndexedDB(容量が大きく、localStorageの約5MBを圧迫しない)に保存。読み出しは同期のままにするためメモリに載せる */
+const IMGC={};let IDBP=null;
+function idb(){if(IDBP)return IDBP;IDBP=new Promise((res,rej)=>{try{const r=indexedDB.open('iron-gym-img',1);r.onupgradeneeded=()=>r.result.createObjectStore('i');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return IDBP}
+function idbDo(mode,fn){return idb().then(db=>new Promise((res,rej)=>{const t=db.transaction('i',mode);fn(t.objectStore('i'));t.oncomplete=()=>res();t.onerror=()=>rej(t.error)}))}
+function imgGet(k){if(k in IMGC)return IMGC[k]||'';try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function imgPut(k,v){IMGC[k]=v;idbDo('readwrite',s=>s.put(v,k)).catch(()=>{try{localStorage.setItem(k,v)}catch(e){}});return true}
+function imgDel(k){delete IMGC[k];try{localStorage.removeItem(k)}catch(e){}idbDo('readwrite',s=>s.delete(k)).catch(()=>{})}
+(function(){/* 起動時: IndexedDBの写真を読み込み、localStorageに残る旧写真をIndexedDBへ移す */
+  idb().then(db=>new Promise((res,rej)=>{
+    const t=db.transaction('i','readwrite'),s=t.objectStore('i'),rq=s.openCursor();
+    const mv=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^gym-(img|front)-/.test(k))mv.push(k)}}catch(e){}
+    rq.onsuccess=()=>{const c=rq.result;if(c){IMGC[c.key]=c.value;c.continue();return}
+      mv.forEach(k=>{try{const v=localStorage.getItem(k);if(v&&!(k in IMGC)){IMGC[k]=v;s.put(v,k)}}catch(e){}});};
+    t.oncomplete=()=>{mv.forEach(k=>{try{if(k in IMGC)localStorage.removeItem(k)}catch(e){}});res()};
+    t.onerror=()=>rej(t.error);
+  })).then(()=>{try{renderMeals()}catch(e){}try{renderCut()}catch(e){}}).catch(()=>{});
+})();
+let MEALS=(()=>{try{const a=ls.get(MK,[]);return Array.isArray(a)?a.filter(m=>m&&m.id&&/^\d{4}-\d{2}-\d{2}$/.test(m.d)&&isFinite(m.k)&&isFinite(m.p)):[]}catch(e){return[]}})();
+(function(){/* 旧形式(本体に写真を直接保存)を別キーへ移す */
+  let ch=false;
+  MEALS.forEach(m=>{
+    if(m.img){const k=IP+m.id+'-0';if(imgPut(k,m.img))m.ph=[k];delete m.img;ch=true}
+    if(m.ph&&!Array.isArray(m.ph)){delete m.ph;ch=true}
+  });
+  if(ch)try{ls.set(MK,MEALS)}catch(e){}
+})();
+function pruneImgs(){
+  const all=[];MEALS.forEach(m=>(m.ph||[]).forEach(k=>all.push([m.d+m.id,m,k])));
+  all.sort((x,y)=>x[0]<y[0]?-1:1);
+  all.slice(0,Math.max(0,all.length-IMGMAX)).forEach(([_,m,k])=>{imgDel(k);m.ph=m.ph.filter(x=>x!==k)});
+}
+function saveMeals(){
+  pruneImgs();
+  try{ls.set(MK,MEALS)}catch(e){}
+}
+function bodyW(){const l=BODY.logs.filter(x=>x.w).slice(-1)[0];return l?l.w:PLAN.w0}
+function setKcal(x,w){const v=x[0]*1000/60,g=(x[2]||0)/100,o=x[0]>=7?0.2*v+0.9*v*g:0.1*v+1.8*v*g;return o*w/1000*5*x[1]}
+function tmKcal(d){const w=bodyW();return Math.round(U.filter(u=>u.d===d&&u.n==='ランニングマシン').reduce((s,u)=>s+u.sets.reduce((q,x)=>q+setKcal(x,w),0),0))}
+function spk(v){return v<7?1350:v<9?1150:1000}
+function tmSteps(d){return Math.round(U.filter(u=>u.d===d&&u.n==='ランニングマシン').reduce((s,u)=>s+u.sets.reduce((q,x)=>q+kmOf(x)*spk(x[0]),0),0))}
+const HK='gym-steps-v1';
+let HSTEPS=(()=>{try{const o=JSON.parse(localStorage.getItem(HK)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}})();
+function hSteps(d){const v=HSTEPS[d];return typeof v==='number'&&isFinite(v)&&v>0?v:0}
+function dSteps(d){return Math.max(hSteps(d),tmSteps(d))}
+function autoStepDays(ws,we){let n=0;for(let d=new Date(ws);d<we;d=new Date(d.getTime()+DAY)){if(dSteps(isoD(d))>=PLAN.steps)n++}return n}
+function dayTot(d){return MEALS.filter(m=>m.d===d).reduce((s,m)=>({k:s.k+m.k,p:s.p+m.p}),{k:0,p:0})}
+function autoPDays(ws,we){
+  const by={};MEALS.forEach(m=>{const d=P(m.d);if(d>=ws&&d<we)by[m.d]=(by[m.d]||0)+m.p});
+  return Object.values(by).filter(v=>v>=130).length;
+}
+let mSel=-1,mP=15;
+function sushiOn(){return mSel===0&&MT[0][0]==='寿司'}
+function mkp(){return sushiOn()?[100*mP,4*mP]:null}
+let mTime=(()=>{const h=new Date().getHours();return h<10?'朝':h<16?'昼':h<22?'夜':'間食'})(),mZ=1,mPhotos=[];
+function curMD(){const v=$('mD').value;return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:isoD(new Date())}
+
+function renderSheet(){
+  const sh=$('mSheet');if(!sh)return;
+  if(mSel<0){sh.hidden=true;sh.innerHTML='';document.body.classList.remove('shopen');return}
+  const m=MT[mSel],fixed=!!m[4],z=fixed?1:mZ,sp=mkp(),k=sp?sp[0]:Math.round(m[2]*z),pr=sp?sp[1]:Math.round(m[3]*(1+(z-1)*0.2));
+  sh.innerHTML='<div class="sbk" data-x="1"></div><div class="spn" role="dialog" aria-label="'+m[0]+'">'+
+   '<div class="sgrab"></div>'+
+   '<div class="sttl">'+m[0]+'</div>'+(m[1]?'<div class="ssub">'+m[1]+'</div>':'')+
+   (sp?'<div class="ssub">何枚食べたか(3枚ずつ)</div><div class="pls">'+[3,6,9,12,15,18,21,24,27,30,33,36].map(n=>'<button type="button" data-pl="'+n+'"'+(n===mP?' class="on"':'')+'>'+n+'枚</button>').join('')+'</div>':'')+(fixed?'':'<div class="seg" id="mSz"><button type="button" data-z="0.8"'+(z===0.8?' class="on"':'')+'>少なめ</button><button type="button" data-z="1"'+(z===1?' class="on"':'')+'>普通盛り</button><button type="button" data-z="1.25"'+(z===1.25?' class="on"':'')+'>大盛り</button></div>')+
+   '<div class="sval"><b class="num">'+comma(k)+'</b><span>kcal</span><i></i><b class="num">'+pr+'</b><span>g タンパク質</span></div>'+
+   '<button type="button" class="sgo" data-save="1">'+mTime+'に記録する</button>'+
+   '<button type="button" class="scn" data-x="1">キャンセル</button></div>';
+  sh.hidden=false;document.body.classList.add('shopen');
+}
+function renderMeals(){
+  const td0=curMD(),isT=td0===isoD(new Date()),tot=dayTot(td0),L2=MEALS.filter(m=>m.d===td0);
+  [...$('mTime').children].forEach(b=>b.classList.toggle('on',b.dataset.t===mTime));
+  [...$('mSize').children].forEach(b=>b.classList.toggle('on',parseFloat(b.dataset.z)===mZ));
+  renderSheet();
+  $('mTypes').innerHTML=MT.map((m,i)=>(m[5]===mCat||m[5]==='*')?'<button type="button" class="mt'+(i===mSel?' on':'')+'" data-i="'+i+'"><b>'+m[0]+'</b><span>'+(m[1]?m[1]+'  ':'')+'約'+Math.round(m[2]*mzOf(i))+'kcal</span></button>':'').join('');
+  [...$('mCat').children].forEach(b=>b.classList.toggle('on',b.dataset.c===mCat));
+  const go=$('mGo');go.style.display='';
+  if(mSel<0&&mPhotos.length){go.disabled=false;go.textContent='保存する  '+mTime+' 写真 → カロリー自動計算'}
+  else{go.disabled=true;go.textContent='';go.style.display='none'}
+  const kp=Math.min(100,tot.k/PLAN.kcal*100),pp=Math.min(100,tot.p/PLAN.prot*100);
+  $('mSum').innerHTML=
+   '<div class="r"><span>'+(isT?'今日':md(td0))+'の合計</span><b class="num'+(tot.k>PLAN.kcal?' over':'')+'">'+comma(Math.round(tot.k))+' / '+comma(PLAN.kcal)+'kcal</b></div><div class="tk"><i style="width:'+kp+'%"></i></div>'+
+   '<div class="r"><span>タンパク質</span><b class="num">'+Math.round(tot.p)+' / '+PLAN.prot+'g</b></div><div class="tk"><i class="pp" style="width:'+pp+'%"></i></div>'+
+   (tmKcal(td0)>0?'<div class="r"><span>運動消費(ランニングマシン)</span><b class="num">−'+comma(tmKcal(td0))+'kcal</b></div><div class="r"><span>差引</span><b class="num">'+comma(Math.round(tot.k-tmKcal(td0)))+'kcal</b></div>':'')+
+   (tot.k>PLAN.kcal?'<div class="r over">'+comma(PLAN.kcal)+'kcalを'+comma(Math.round(tot.k-PLAN.kcal))+'kcal超えています。夜の主食を半量にします。</div>':'');
+  $('mSt').textContent=L2.length?(isT?'今日 ':md(td0)+' ')+L2.length+'食':(isT?'今日は未記録':md(td0)+'は未記録');
+  $('mSt').className=L2.length?'ok':'';
+  $('mList').innerHTML=L2.map(m=>'<div class="it"><div><b>'+m.t+' '+m.n+'</b><br><span style="color:var(--muted)">'+(m.est==='wait'?'計算中…':m.est==='err'?'計算できませんでした':'約'+Math.round(m.k)+'kcal ・ P'+Math.round(m.p)+'g'+(m.note?' ・ '+m.note:''))+'</span></div><button type="button" '+(m.est==='err'?'data-re="':'data-md="')+m.id+'">'+(m.est==='err'?'再計算':'削除')+'</button>'+((m.ph&&m.ph.length)?'<div class="ph">'+m.ph.map(k=>{const s=imgGet(k);return s?'<img alt="" decoding="async" src="'+s+'">':''}).join('')+'</div>':'')+'</div>').join('');
+}
+function renderPhotos(){
+  $('mPrev').classList.toggle('on',mPhotos.length>0);
+  $('mThumbs').innerHTML=mPhotos.map((s,i)=>'<div class="th"><img alt="" src="'+s+'"><button type="button" data-x="'+i+'" aria-label="外す">×</button></div>').join('');
+  $('mPhT').textContent=mPhotos.length?mPhotos.length+'/'+PHMAX+'枚。このまま保存するとカロリーを自動計算します':'';
+  if(typeof renderMeals==='function')renderMeals();
+}
+function shrink(f){
+  return new Promise((res,rej)=>{
+    const u=URL.createObjectURL(f),im=new Image();
+    im.onload=()=>{
+      const sc=Math.min(1,480/Math.max(im.width,im.height)),c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.55));
+    };
+    im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('load'))};
+    im.src=u;
+  });
+}
+$('mPh').onchange=async e=>{
+  const fs=[...(e.target.files||[])];e.target.value='';
+  if(!fs.length)return;
+  let over=false,bad=false;
+  for(const f of fs){
+    if(mPhotos.length>=PHMAX){over=true;break}
+    try{mPhotos.push(await shrink(f))}catch(err){bad=true}
+  }
+  renderPhotos();
+  if(over)toast('写真は1回の記録に'+PHMAX+'枚までです','超えた分は追加していません','ng');
+  else if(bad)toast('読み込めない写真がありました','別の写真で試してください','ng');
+};
+$('mThumbs').onclick=e=>{const b=e.target.closest('[data-x]');if(!b)return;mPhotos.splice(+b.dataset.x,1);renderPhotos()};
+$('mD').value=isoD(new Date());$('mD').max=isoD(new Date());
+$('mD').onchange=()=>{if(!$('mD').value)$('mD').value=isoD(new Date());renderMeals()};
+$('mTime').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;mTime=b.dataset.t;renderMeals()};
+$('mCat').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;mCat=b.dataset.c;if(mSel>=0&&MT[mSel][5]!==mCat&&MT[mSel][5]!=='*')mSel=-1;renderMeals()};
+$('mSize').onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;mZ=parseFloat(b.dataset.z);renderMeals()};
+$('mTypes').onclick=e=>{
+  const b=e.target.closest('[data-i]');if(!b)return;
+  mSel=+b.dataset.i;renderMeals();
+};
+$('mSheet').onclick=e=>{
+  const pl=e.target.closest('[data-pl]');if(pl){mP=parseInt(pl.dataset.pl,10)||15;renderMeals();return}
+  const z=e.target.closest('[data-z]');if(z){mZ=parseFloat(z.dataset.z);renderMeals();return}
+  if(e.target.closest('[data-save]')){saveMealNow();return}
+  if(e.target.closest('[data-x]')){mSel=-1;renderMeals()}
+};
+const MEAL_API='',MEAL_TOKEN='';
+async function estMeal(id){
+  const m=MEALS.find(x=>x.id===id);if(!m)return;
+  m.est='wait';renderMeals();
+  try{
+    if(!MEAL_API)throw new Error('off');
+    const imgs=(m.ph||[]).map(imgGet).filter(Boolean);
+    if(!imgs.length)throw new Error('noimg');
+    const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),45000);
+    const r=await fetch(MEAL_API,{method:'POST',headers:{'content-type':'application/json','x-token':MEAL_TOKEN},body:JSON.stringify({images:imgs,size:m.z||1}),signal:ctl.signal});
+    clearTimeout(tm);
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error||'http');
+    m.n=j.name;m.k=j.kcal;m.p=j.protein;m.note=j.note||'';delete m.est;
+    saveMeals();renderMeals();renderCut();
+    const tt=dayTot(m.d);toast('計算できました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g  合計 '+comma(Math.round(tt.k))+'kcal');
+  }catch(e){
+    m.est='err';m.errc=String(e&&e.message||e);saveMeals();renderMeals();
+    toast('計算できませんでした',m.errc==='off'?'写真からの自動計算は準備中です。写真は保存済みなので、手入力で記録してください':'写真は保存済みです。一覧の「再計算」を押してください','ng');
+  }
+}
+function saveMealNow(){
+  if(mSel<0&&!mPhotos.length)return;
+  const auto=mSel<0,m=auto?['食事',0,0,0]:MT[mSel],z=mzOf(mSel),sp=auto?null:mkp();
+  const r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:auto?'写真の食事':(sp?'寿司 '+mP+'枚':m[0]),k:sp?sp[0]:Math.round(m[2]*z),p:sp?sp[1]:Math.round(m[3]*(1+(z-1)*0.2))};
+  if(auto){r.est='wait';r.z=mZ}
+  let lost=0;
+  if(mPhotos.length){r.ph=[];mPhotos.forEach((s,i)=>{const k=IP+r.id+'-'+i;if(imgPut(k,s))r.ph.push(k);else lost++})}
+  MEALS.push(r);saveMeals();mPhotos=[];renderPhotos();mSel=-1;renderMeals();renderCut();
+  if(lost)toast('写真'+lost+'枚は保存できませんでした','端末の保存容量が不足しています。古い食事の写真を削除してください','ng');
+  if(auto){toast('保存しました ✓','写真からカロリーを計算しています');estMeal(r.id);return}
+  const tt=dayTot(r.d);toast('保存しました ✓',md(r.d)+' '+r.t+' '+r.n+'  合計 '+comma(Math.round(tt.k))+'kcal / P'+Math.round(tt.p)+'g');
+}
+$('mGo').onclick=saveMealNow;
+$('mList').onclick=e=>{
+  const rb=e.target.closest('[data-re]');if(rb){estMeal(rb.dataset.re);return}
+  const b=e.target.closest('[data-md]');if(!b)return;
+  const dm=MEALS.find(m=>m.id===b.dataset.md);(dm&&dm.ph||[]).forEach(imgDel);
+  MEALS=MEALS.filter(m=>m.id!==b.dataset.md);saveMeals();renderMeals();renderCut();
+};
+function renderCut(){
+  const L=BODY.logs,last=L[L.length-1];
+  const lastOf=k=>{for(let i=L.length-1;i>=0;i--)if(L[i][k]!=null)return L[i];return null};
+  const lb=lastOf('bf'),lm=lastOf('mu');
+  const td=new Date(NOW);td.setHours(0,0,0,0);
+  const ws=monOf(NOW),we=new Date(ws.getTime()+7*DAY),key=isoD(ws);
+  const kWeek=Math.max(1,Math.floor((ws-P(PLAN.wk1))/(7*DAY))+1);
+  const tgtAvg=PLAN.w0-PLAN.perWk*kWeek;
+  const inWk=L.filter(l=>{const d=P(l.d);return d>=ws&&d<we});
+  const avg=inWk.length?inWk.reduce((s,l)=>s+l.w,0)/inWk.length:null;
+  const sess=S.filter(s=>{const d=P(s.d);return d>=ws&&d<we}).length;
+  const wk=BODY.wk[key]||{p:0,st:0};
+  const autoP=autoPDays(ws,we),pD=Math.max(wk.p,autoP),sD=Math.max(wk.st,autoStepDays(ws,we));
+  const wkN=Math.max(0,(td-P(PLAN.start))/(7*DAY));
+  const planW=PLAN.w0-PLAN.perWk*wkN;
+  const bfNow=lb?lb.bf:PLAN.bf0;
+  const prog=Math.max(0,Math.min(1,(PLAN.bf0-bfNow)/(PLAN.bf0-PLAN.bfT)));
+  const ms=planMilestones();
+  let nxi=ms.findIndex((m,i)=>i>0&&m.d>=td);if(nxi<0)nxi=ms.length-1;
+  let h='<div class="cg">'+
+   '<div><span>体重</span><b>'+fmt(last.w)+'</b><small>目標 '+fmt(planW)+'kg</small></div>'+
+   '<div><span>体脂肪率</span><b>'+(lb?fmt(lb.bf)+'%':'-')+'</b><small>目標 '+PLAN.bfT+'%</small></div>'+
+   '<div><span>筋肉量</span><b>'+(lm?fmt(lm.mu)+'kg':'-')+'</b><small>維持 '+PLAN.muMin+'kg以上</small></div></div>'+
+   '<div class="cb"><span>体脂肪率 '+fmt(PLAN.bf0)+'% → '+PLAN.bfT+'%</span><b>'+Math.round(prog*100)+'%</b></div>'+
+   '<div class="track"><i style="width:'+Math.round(prog*100)+'%"></i></div>';
+  if(lm&&lm.mu<PLAN.muMin)h+='<div class="alert">筋肉量が'+fmt(lm.mu)+'kgです。基準'+PLAN.muMin+'kgを下回りました。摂取カロリーを+150kcalして、筋トレ3回を死守してください。</div>';
+  h+='<h3 style="margin:18px 0 4px;font-size:15px">4週ごとの目標(筋肉量を維持した場合)</h3>'+
+   '<table class="mt2"><tr><th>日付</th><th>体重</th><th>体脂肪率</th><th>判定</th></tr>'+
+   ms.map((m,i)=>{
+     let jd='-',tw=m.w,tb=m.bf,lg=null;
+     if(i===0)jd='開始';
+     else if(i===nxi){const f0=PLAN.w0*PLAN.bf0/100;tw=planW;tb=(f0-PLAN.perWk*wkN)/planW*100;lg=L.length?L[L.length-1]:null}
+     else if(m.d<=td){const md0=isoD(m.d);for(let k=L.length-1;k>=0;k--)if(L[k].d<=md0){lg=L[k];break}}
+     if(i>0&&lg){const bfv=(i===nxi?lastOf('bf'):lg),b=bfv&&bfv.bf!=null?bfv.bf:null,dw=lg.w-tw,db=b==null?-99:b-tb,wo=Math.max(dw,db);
+       jd=wo<=0?'<b class="jd g3">◎</b>':wo<=0.5?'<b class="jd g2">○</b>':wo<=1.5?'<b class="jd g1">△</b>':'<b class="jd g0">×</b>'}
+     return '<tr'+(i===nxi?' class="nx"':'')+'><td>'+mdd(m.d)+(i===0?'(開始)':'')+(i===nxi&&i>0?' 次回InBody':'')+'</td><td>'+fmt(m.w)+'kg</td><td>'+fmt(m.bf)+'%</td><td>'+jd+'</td></tr>'}).join('')+'</table>'+
+   '<p class="note" style="margin:6px 0 0">判定は、InBodyの体重と体脂肪率を目標と比べ、悪い方で決めます。◎ 目標以下 / ○ 目標+0.5以内 / △ +1.5以内 / × それ以上(体重はkg、体脂肪率はポイント)。次回の行は、今日時点の計画ラインとの比較です。</p>';
+  h+='<details class="rl"><summary>毎日のルール</summary>'+
+   '<p>・摂取 '+comma(PLAN.kcal)+'kcal / タンパク質 '+PLAN.prot+'g / 歩数 '+comma(PLAN.steps)+'歩以上 / 睡眠7時間以上</p>'+
+   '<p>・昼の外食は定食型。主菜は魚・鶏・豚しょうが焼き、ご飯は150g前後、タンパク質40g以上</p>'+
+   '<p>・単品の麺・丼と揚げ物は、それぞれ週2回まで。汁物は飲み干さない</p>'+
+   '<p>・夜の外食は焼き鳥(塩)・刺身・しゃぶしゃぶ・鍋。自炊日は鶏むね・卵・納豆・豆腐</p>'+
+   '<p>・プロテイン1日1〜2杯で不足分を補う</p>'+
+   '<p>・2週連続で週平均が−0.2kg未満なら、摂取カロリーを−150kcal</p></details>';
+  $('cut').innerHTML=h;
+  const hasToday=L.some(l=>l.d===isoD(td)),sb=$('bSt');
+  sb.textContent=hasToday?'今日の測定 済み':'今日は未測定';sb.className=hasToday?'ok':'';
+
+  /* ヘッダー: ゴール達成度 */
+  const bn=A['ベンチプレス'],bAll=[];
+  bn.ss.forEach(x=>x.sets.forEach(s=>{if(s[0]>0&&s[1]>0)bAll.push(s)}));
+  let bBest=bAll[0]||[0,0];bAll.forEach(s=>{if(e1(s[0],s[1])>e1(bBest[0],bBest[1]))bBest=s});
+  const bBase=bn.ss.length?Math.max(0,...bn.ss[0].sets.filter(s=>s[0]>0).map(s=>e1(s[0],s[1]))):0;
+  const bTgt=e1(50,10);
+  const pBench=Math.max(0,Math.min(1,(e1(bBest[0],bBest[1])-bBase)/(bTgt-bBase)));
+  const wkS=S.filter(s=>{const d=P(s.d);return d>=ws&&d<we});
+  const bench=wkS.map(s=>(s.it.find(i=>i[0]==='ベンチプレス')||[0,[]])[1]);
+  const c40=Math.max(0,...bench.map(sets=>sets.filter(t=>t[0]>=40&&t[1]>=10).length));
+  const r50=Math.max(0,...bench.flatMap(sets=>sets.filter(t=>t[0]>=50).map(t=>t[1])));
+  const prs=new Set();
+  Object.values(A).forEach(a=>a.ss.forEach(x=>{if(x.pr){const d=P(x.d);if(d>=ws&&d<we)prs.add(a.name)}}));
+  const WT=(k,b)=>window.weekTarget?window.weekTarget(k,b):b,WN=k=>window.weekNote?window.weekNote(k):'';
+  const M=[
+   ['トレーニング'+WT('sess',3)+'回'+WN('sess'),sess,WT('sess',3),'回'],
+   ['InBody測定'+WT('wD',3)+'回'+WN('wD'),inWk.length,WT('wD',3),'回'],
+   ['タンパク質130g以上'+WN('p'),pD,WT('p',5),'日'],
+   ['歩数8,000歩以上'+WN('st'),sD,WT('st',5),'日'],
+   ['ベンチ 40kg×10回 を3セット',c40,3,'セット'],
+   ['ベンチ 50kg で8回',r50,8,'回'],
+   ['自己ベストを1種目更新',prs.size,1,'種目']
+  ];
+  const nd=M.filter(m=>m[1]>=m[2]).length;
+  const pWeek=M.reduce((s,m)=>s+Math.min(1,m[1]/m[2]),0)/M.length;
+  const sun=new Date(ws.getTime()+6*DAY),left=Math.max(0,Math.round((sun-td)/DAY));
+  $('misRange').textContent=mdd(ws)+'〜'+mdd(sun)+(left>0?'(残り'+left+'日)':'(最終日)');
+  const CKS='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  $('mis').innerHTML='<div class="mh"><b class="num">'+nd+' / '+M.length+'</b><span>達成</span></div>'+
+   M.map(m=>{const ok=m[1]>=m[2];return '<div class="ms'+(ok?' done':'')+'"><span class="ck">'+CKS+'</span><span class="mt">'+m[0]+'</span><span class="mc num">'+Math.min(m[1],m[2])+'/'+m[2]+m[3]+'</span><span class="track"><i style="width:'+Math.min(100,m[1]/m[2]*100)+'%"></i></span></div>'}).join('')+
+   '<p class="note" style="margin:10px 0 0">体重・食事・歩数は「減量プラン」の記録と連動します。ヘッダーの達成度にも同じ数値が入ります。</p>'+
+   (sess===0?'<div class="alert">今週はまだ0回です。日曜('+mdd(sun)+')までに行くと、連続記録が続きます。</div>':'');
+  const goals=[
+   ['体脂肪率',fmt(bfNow)+'% → '+PLAN.bfT+'%',prog],
+   ['ベンチプレス',fmt(bBest[0])+'kg×'+bBest[1]+' → 50kg×10',pBench],
+   ['今週のミッション',nd+' / '+M.length+' 達成',pWeek]
+  ];
+  const tot=Math.round(goals.reduce((s,g)=>s+g[2],0)/goals.length*100);
+  $('hBig').textContent=tot;
+  $('gls').innerHTML=goals.map(g=>'<div class="gl'+(g[2]>=1?' hit':'')+'"><b>'+g[0]+'</b><span>'+g[1]+'  <b class="num">'+Math.round(g[2]*100)+'%</b></span><div class="gt"><i style="width:'+Math.round(g[2]*100)+'%"></i></div></div>').join('');
+  const nm=ms[nxi],dl=Math.max(0,Math.round((nm.d-td)/DAY));
+  const wLeft=Math.max(0,3-sess);
+  $('gnx').innerHTML='今日の食事: <b>'+comma(Math.round(dayTot(isoD(td)).k))+'/'+comma(PLAN.kcal)+'kcal</b> P<b>'+Math.round(dayTot(isoD(td)).p)+'/'+PLAN.prot+'g</b><br>次のチェック <b>'+mdd(nm.d)+'</b> InBody 体脂肪率 <b>'+fmt(nm.bf)+'%</b>以下(あと'+dl+'日)<br>今週の残り: '+(wLeft?'トレ<b>あと'+wLeft+'回</b>':'トレ達成')+' / 食事<b>あと'+Math.max(0,5-pD)+'日</b> / 歩数<b>あと'+Math.max(0,5-wk.st)+'日</b>';
+  $('blist').innerHTML=L.slice().reverse().slice(0,10).map(l=>'<div class="ur"><b>'+md(l.d)+'  '+fmt(l.w)+'kg</b><span>'+
+    [l.bf!=null?'体脂肪率'+fmt(l.bf)+'%':'',l.mu!=null?'筋肉量'+fmt(l.mu)+'kg':'',l.ws!=null?'ウエスト'+fmt(l.ws)+'cm':''].filter(Boolean).join(' / ')+'</span><button data-del="'+l.d+'">削除</button></div>').join('');
+}
+$('cut').onclick=e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const key=isoD(monOf(NOW)),o=BODY.wk[key]||(BODY.wk[key]={p:0,st:0});
+  const a=b.dataset.a,f=a.slice(0,-1),dd=a.slice(-1)==='+'?1:-1;
+  o[f]=Math.max(0,Math.min(7,o[f]+dd));saveBody();renderCut();
+};
+$('blist').onclick=e=>{
+  const b=e.target.closest('[data-del]');if(!b)return;
+  BODY.logs=BODY.logs.filter(l=>l.d!==b.dataset.del);
+  if(!BODY.logs.length)BODY.logs.push({d:'2026-11-27',w:78.5,bf:26.9,mu:54.3});
+  saveBody();renderCut();
+};
+$('bD').value=isoD(NOW);
+$('bf').onsubmit=e=>{
+  e.preventDefault();
+  const r={d:$('bD').value,w:numOr($('bW').value),bf:numOr($('bF').value),mu:numOr($('bM').value),ws:numOr($('bS').value)};
+  const c=cleanBody({logs:[r]}).logs[0];
+  if(!c){$('bMsg').textContent='日付と体重(30〜200kg)を入力してください。';return}
+  const i=BODY.logs.findIndex(l=>l.d===c.d);
+  if(i>=0)BODY.logs[i]=Object.assign({},BODY.logs[i],c);else BODY.logs.push(c);
+  BODY.logs.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  saveBody();renderCut();
+  ['bW','bF','bM','bS'].forEach(k=>$(k).value='');
+  $('bMsg').textContent=md(c.d)+' の体組成を保存しました。';
+  toast('保存しました',md(c.d)+'  '+fmt(c.w)+'kg');
+};
+renderMeals();
+
+/* ---------- 今日の目標とメニュー ---------- */
+const TPLAN=[
+ {k:'mon',dow:1,t:'パーソナル',kind:'パーソナルジム',why:'トレーナーの指示を優先します。下の数値は、トレーナーに伝える「今日の自己ベスト更新の目標」です。',
+  ex:[['ベンチプレス','胸'],['45度レッグプレス','脚'],['ラットプルダウン','背中'],['ヒップアブダクション','お尻'],['プランク','お腹']],car:0},
+ {k:'wed',dow:3,t:'自主練A',kind:'自主練A(胸・お尻・お腹)',why:'胸を厚く、お尻を引き上げ、ぽっこりお腹を締める日。ベンチは前回の「次の一手」に沿って進めます。',
+  ex:[['ベンチプレス','胸'],['インクラインベンチプレス','胸上部'],['ペックフライ','胸'],['ブルガリアンスクワット','お尻'],['ヒップアブダクション','お尻'],['レッグレイズ','お腹']],car:1},
+ {k:'fri',dow:5,t:'自主練B',kind:'自主練B(背中・脚・お腹)',why:'背中の脂肪を落とし、脚とお尻で消費を稼ぐ日。最後に傾斜ウォークで脂肪燃焼を上乗せします。',
+  ex:[['ラットプルダウン','背中'],['シーテッドロー','背中'],['45度レッグプレス','脚'],['ルーマニアンデッドリフト','お尻'],['プランク','お腹']],car:1}
+];
+let tpSel=null;
+function tgtOf(n){
+  const a=A[n],c=EX[n];
+  if(!a||!a.ss.length||c.k==='ambig'||c.k==='none'||c.k==='cardio'||a.tr==null)return null;
+  return c.k==='bw'?[[0,a.tr],[0,a.tr],[0,a.tr]]:[[a.tw,a.tr],[a.tw,a.tr],[a.tw,a.tr]];
+}
+function carTgt(){
+  const a=A['ランニングマシン'],L=a&&a.ss[a.n-1],li=L&&L.sets.length?Math.max(...L.sets.map(s=>s[2]||0)):null;
+  return [[5,30,li==null?6:Math.min(12,li+1)]];
+}
+function renderToday(){
+  const nw=new Date(),td=isoD(nw),dow=nw.getDay(),hr=nw.getHours();
+  const CKH='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  /* ⓪ 歩数(前日と今日) */
+  const stEl=$('stc');
+  if(stEl){
+    const yd=isoD(new Date(nw.getFullYear(),nw.getMonth(),nw.getDate()-1)),sy=dSteps(yd),st=dSteps(td),GB=PLAN.steps,SC=(window.stepCarry?window.stepCarry():{adj:0,bal:0,n:0}),G=GB+SC.adj;
+    const left=Math.max(0,G-st),pc=Math.min(100,st/G*100),yok=sy>=GB;
+    const sb=$('stpSub');if(sb)sb.textContent='今日の目標 '+comma(G)+'歩'+(SC.adj?'('+(SC.adj>0?'+':'')+comma(SC.adj)+')':'');
+    stEl.innerHTML='<div class="facts"><div class="fact"><span>前日 '+md(yd)+'</span><b class="num">'+(sy?comma(sy)+'歩':'未取得')+'</b><small>'+(sy?(yok?'達成':'あと'+comma(GB-sy)+'歩足りず'):'')+'</small></div>'+
+     '<div class="fact"><span>今日 '+md(td)+'</span><b class="num">'+(st?comma(st)+'歩':'未取得')+'</b><small>'+(st?(left?'あと'+comma(left)+'歩':'達成'):'')+'</small></div></div>'+
+     '<div class="track" role="img" aria-label="今日の歩数 '+st+'/'+G+'"><i style="width:'+pc+'%"></i></div>'+
+     '<p class="tip" style="margin-top:10px">'+(SC.n?'繰り越し: 基準'+comma(GB)+'歩に、昨日までの累計'+(SC.bal>0?'の不足 +':'の超過 ')+comma(Math.abs(SC.bal))+'歩を '+SC.spread+'日で返して今日 '+comma(G)+'歩。<br>':'')+(st>=G?'今日は'+comma(G)+'歩に到達しました。':st?'歩数計ショートカットを実行すると最新の歩数に更新されます。':'歩数計ショートカットを実行すると今日の歩数が入ります。')+'</p>';
+  }
+  /* ① 今日の食事HP */
+  const hpEl=$('hpc');
+  if(hpEl){
+    const ms=MEALS.filter(m=>m.d===td),tot=dayTot(td),k=Math.round(tot.k),p=Math.round(tot.p);
+    const kr=PLAN.kcal-k,pr=Math.max(0,PLAN.prot-p);
+    const kp=Math.max(0,Math.min(1,kr/PLAN.kcal)),pp=Math.max(0,Math.min(1,pr/PLAN.prot));
+    const kc=kp<.25?'bad':kp<.5?'warn':'ok';
+    let km;
+    if(!ms.length)km='まだ食事の登録がありません。登録するとHPが減ります。';
+    else if(kr<0)km='<b>'+comma(-kr)+'kcal オーバー</b>。これ以上食べない。歩いて消費する。';
+    else if(kp<.25)km='<b>残りわずか。</b>'+(hr<18?'夜までこの'+comma(kr)+'kcalで持たせる。':'ここで止める。');
+    else if(kp<.5)km='半分を切りました。次の食事は'+comma(Math.min(kr,700))+'kcal以内に。';
+    else km='まだ余裕があります。';
+    const pc=pr===0?'ok':(hr>=20&&pr>30)?'bad':(hr>=15&&pr>60)?'warn':'ok';
+    let pm;
+    if(pr===0)pm='達成しました。';
+    else if(hr>=18&&pr>=30)pm='<b>夜までに足りません。</b>プロテイン1杯(約20g)を足す。';
+    else pm='あと'+pr+'g 食べる。1食40g目安。';
+    hpEl.innerHTML='<div class="hph"><b>今日の食事</b><span>'+ms.length+'食 登録済み</span></div>'+
+     '<div class="hp"><div class="hpl"><span>カロリー(上限まで)</span><b class="num">'+(kr<0?'−'+comma(-kr):comma(kr))+'<small>kcal 残り</small></b></div>'+
+     '<div class="hpb '+kc+'"><i style="width:'+Math.round(kp*100)+'%"></i></div>'+
+     '<div class="hpm">'+km+'</div><div class="hps">食べた量 '+comma(k)+' / '+comma(PLAN.kcal)+'kcal</div></div>'+
+     '<div class="hp"><div class="hpl"><span>タンパク質(目標まで)</span><b class="num">'+pr+'<small>g 残り</small></b></div>'+
+     '<div class="hpb '+pc+'"><i style="width:'+Math.round(pp*100)+'%"></i></div>'+
+     '<div class="hpm">'+pm+'</div><div class="hps">食べた量 '+p+' / '+PLAN.prot+'g</div></div>'+
+     '<button type="button" class="hpg" data-go="meal">食事を登録する</button>';
+  }
+  /* ② 今日のトレ */
+  const el=$('tplan');
+  if(el){
+    const ti=TPLAN.findIndex(x=>x.dow===dow),isT=ti>=0;
+    let def=ti;if(def<0){def=TPLAN.findIndex(x=>x.dow>dow);if(def<0)def=0}
+    tpSel=def;const pl=TPLAN[def];
+    const bw=bodyW();
+    const doneT=(S.find(s=>s.d===td)||{it:[]}).it;
+    const isDone=n=>doneT.find(x=>x[0]===n&&x[1].length);
+    const nAll=pl.ex.length+(pl.car?1:0),nDone=pl.ex.filter(e=>isDone(e[0])).length+(pl.car&&isDone('ランニングマシン')?1:0);
+    const ck=Math.round(setKcal(carTgt()[0],bw));
+    let h='<div class="tp"><div class="tp2h"><b>'+(isT?'今日はジムの日':'今日はトレなし')+'</b><span>'+(isT?nDone+' / '+nAll+' 種目':'次は '+pl.t)+'</span></div>';
+    h+='<p class="why" style="margin:0 0 4px">'+pl.kind+(isT?'':'(次回の予定)')+'</p>';
+    h+=pl.ex.map((e,i)=>{
+      const n=e[0],a=A[n],tg=tgtOf(n),dn=isDone(n);
+      const lastTxt=a&&a.ss.length?'前回 '+(a.ss[a.n-1].sets.length?a.ss[a.n-1].sets.map(s=>stx(n,s)).join(' / '):'-'):'初回(軽めで)';
+      const tgt=dn?'✓ 完了':tg?(tg[0][0]>0?fmt(tg[0][0])+'kg':'自重')+'×'+tg[0][1]+'×3':'10回×3';
+      return '<button type="button" class="ex'+(dn?' done':'')+'" data-tx="'+i+'"><span class="n">'+(dn?'✓':i+1)+'</span><b>'+n+'</b><span class="tgt">'+tgt+'</span><small>'+(dn?'今日 '+dn[1].map(s=>stx(n,s)).join(' / '):lastTxt)+'</small></button>';
+    }).join('');
+    if(pl.car){
+      const ct=carTgt()[0],dn=isDone('ランニングマシン');
+      h+='<button type="button" class="ex'+(dn?' done':'')+'" data-tx="car"><span class="n">'+(dn?'✓':pl.ex.length+1)+'</span><b>ランニングマシン</b><span class="tgt">'+(dn?'✓ 完了':'傾斜'+ct[2]+'% '+ct[1]+'分')+'</span><small>'+fmt(ct[0])+'km/h ・ 約'+ck+'kcal消費</small></button>';
+    }
+    h+='<p class="why" style="margin-top:10px">種目をタップすると、記録欄に今日の目標が入ります。</p></div>';
+    el.innerHTML=h;
+    const sub=$('tpSub');if(sub)sub.textContent=isT?'今日':'次回 '+pl.t;
+  }
+  /* ③ 今週のミッション(今日の行動が積み上がる形) */
+  const mEl=$('mis');
+  if(mEl){
+    const ws=monOf(nw),we=new Date(ws.getTime()+7*DAY),sun=new Date(ws.getTime()+6*DAY),key=isoD(ws);
+    const tdd=new Date(nw);tdd.setHours(0,0,0,0);const left=Math.max(0,Math.round((sun-tdd)/DAY));
+    const inW=d=>{const x=P(d);return x>=ws&&x<we};
+    const sess=S.filter(s=>inW(s.d)).length,doneToday=S.some(s=>s.d===td&&s.it.some(i=>i[1].length));
+    const wk=BODY.wk[key]||{p:0,st:0};
+    const pD=Math.max(wk.p,autoPDays(ws,we)),sD=Math.max(wk.st,autoStepDays(ws,we));
+    const wD=BODY.logs.filter(l=>l.w!=null&&inW(l.d)).length,wToday=BODY.logs.some(l=>l.d===td&&l.w!=null);
+    const wkS=S.filter(s=>inW(s.d));
+    const bench=wkS.map(s=>(s.it.find(i=>i[0]==='ベンチプレス')||[0,[]])[1]);
+    const c40=Math.max(0,...bench.map(sets=>sets.filter(t=>t[0]>=40&&t[1]>=10).length));
+    const r50=Math.max(0,...bench.flatMap(sets=>sets.filter(t=>t[0]>=50).map(t=>t[1])));
+    const prs=new Set();Object.values(A).forEach(a=>a.ss.forEach(x=>{if(x.pr&&inW(x.d))prs.add(a.name)}));
+    const todayP=Math.round(dayTot(td).p);
+    const pt=ps=>wkS.reduce((a,x)=>a+x.it.reduce((b,i)=>b+((EX[i[0]]&&ps.includes(EX[i[0]].p))?i[1].length:0),0),0);
+    const WT=(k,b)=>window.weekTarget?window.weekTarget(k,b):b,WN=k=>window.weekNote?window.weekNote(k):'';
+    const M=[
+     ['ジムに行く'+WN('sess'),sess,WT('sess',3),'回',doneToday?'今日は完了':'今日行くと +1'],
+     ['InBody測定(ジムの日)'+WN('wD'),wD,WT('wD',3),'回',wToday?'今日は測定済み':'ジムの日に測ると +1'],
+     ['タンパク質130g以上'+WN('p'),pD,WT('p',5),'日',todayP>=130?'今日は達成':'今日あと'+Math.max(0,130-todayP)+'gで +1'],
+     ['歩数8,000歩以上'+WN('st'),sD,WT('st',5),'日',(function(){const h=dSteps(td);return h>=PLAN.steps?'今日は達成('+comma(h)+'歩)':h>0?'今日 '+comma(h)+'歩 ・ あと'+comma(PLAN.steps-h)+'歩で +1':'今日8,000歩で +1'})()],
+     ['胸 週'+WT('chest',10)+'セット'+WN('chest'),pt(['胸']),WT('chest',10),'セット','ベンチ・インクライン・ディップス'],
+     ['背中 週'+WT('back',10)+'セット'+WN('back'),pt(['背中']),WT('back',10),'セット','ラットプル・ロー'],
+     ['脚・お尻 週'+WT('leg',10)+'セット'+WN('leg'),pt(['脚','お尻']),WT('leg',10),'セット','レッグプレス・RDL・ブルガリアン'],
+     ['肩 週'+WT('sho',6)+'セット'+WN('sho'),pt(['肩']),WT('sho',6),'セット','ショルダープレス・リアレイズ'],
+     ['腹 週'+WT('abs',6)+'セット'+WN('abs'),pt(['体幹']),WT('abs',6),'セット','レッグレイズ・チェストリフト'],
+     ['ベンチ 40kg×10回 3セット',c40,3,'セット',''],
+     ['ベンチ 50kg で8回',r50,8,'回',''],
+     ['自己ベストを1種目更新',prs.size,1,'種目','']
+    ];
+    const nd=M.filter(m=>m[1]>=m[2]).length;
+    const srt=M.slice().sort((x,y)=>(x[1]>=x[2])-(y[1]>=y[2]));
+    mEl.innerHTML='<div class="mh"><b class="num">'+nd+' / '+M.length+'</b><span>達成 ・ '+(left>0?'あと'+left+'日':'今日が最終日')+'</span></div>'+
+     srt.map(m=>{const ok=m[1]>=m[2];return '<div class="ms2'+(ok?' done':'')+'"><span class="ck">'+CKH+'</span><b>'+m[0]+'</b><span class="num">'+Math.min(m[1],m[2])+'/'+m[2]+m[3]+'</span>'+(!ok&&m[4]?'<small class="gt">'+m[4]+'</small>':'')+'</div>'}).join('');
+  }
+}
+$('hpc').onclick=e=>{const b=e.target.closest('[data-go]');if(b)showTab(b.dataset.go)};
+$('tplan').onclick=e=>{
+  const tb=e.target.closest('[data-tp]');if(tb){tpSel=+tb.dataset.tp;renderToday();return}
+  const x=e.target.closest('[data-tx]');if(!x)return;
+  const pl=TPLAN[tpSel];
+  if(x.dataset.tx==='car'){loadPlan('ランニングマシン',carTgt());return}
+  const n=pl.ex[+x.dataset.tx][0],tg=tgtOf(n);
+  loadPlan(n,tg||(EX[n].k==='bw'?[[0,10],[0,10],[0,10]]:[[0,10],[0,10],[0,10]]));
+};
+const _rc=renderCut;
+renderCut=function(){_rc();renderToday()};
+const _build=build;
+build=function(){_build();renderCut()};
+function takeSteps(){
+  try{
+    const m=location.hash.match(/steps=([^&]*)/);if(!m)return;
+    let raw=m[1];try{raw=decodeURIComponent(raw)}catch(e){}
+    const v=Math.round(parseFloat(raw.replace(/[,\s]/g,'')));
+    if(!isFinite(v)||v<=0)return;
+    const dm=location.hash.match(/d=(\d{4}-\d{2}-\d{2})/);
+    const d=dm?dm[1]:isoD(new Date()),n=Math.min(99999,v);
+    HSTEPS[d]=n;
+    const ks=Object.keys(HSTEPS).sort();while(ks.length>60)delete HSTEPS[ks.shift()];
+    localStorage.setItem(HK,JSON.stringify(HSTEPS));
+    history.replaceState(null,'',location.pathname+location.search);
+    renderCut();
+    toast('歩数を同期しました ✓',md(d)+' '+comma(n)+'歩');
+    /* ショートカット経由(Safari)は保存領域が別。歩数だけをシートへ直接送り、ホーム画面アプリがシートから受け取る */
+    try{
+      const url=connected()?CONF.url:'https://script.google.com/macros/s/AKfycbzdvG5C0mmBbdgt44LgNuTBV9kzAfIj_MbtUs2PA_x0vAJ9LNlm4GtHJFl2q8FusbJ9Fg/exec',st={};st[d]=n;
+      fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({op:'steps',steps:st})}).catch(()=>{});
+    }catch(e){}
+  }catch(e){}
+}
+window.addEventListener('hashchange',takeSteps);
+U=clean(ls.get(LSK,[]));
+build();
+takeSteps();
+stat(connected()?'同期を確認中':'この端末にのみ保存(スプレッドシート未連携)');
+flush();
+window.addEventListener('online',flush);
+
+showTab((function(){try{return localStorage.getItem('gym-tab')}catch(e){return 'home'}})()||'home');
+
+/* 保存の保護と日付ずれ対策 */
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+(function(){let last=isoD(new Date());
+  function roll(){const t=isoD(new Date());if(t===last)return;const wasToday=($('mD').value===last);last=t;
+    $('mD').max=t;if(wasToday||!$('mD').value)$('mD').value=t;
+    try{renderMeals();renderCut()}catch(e){}}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)roll()});
+  window.addEventListener('pageshow',roll);window.addEventListener('focus',roll);
+})();
+
+/* ---------- 食事・体重・歩数のシート同期(送信→復元) ---------- */
+(function(){
+  const XK='gym-xsync-v1';
+  let X0=ls.get(XK,{h:'',m:[],l:[],dm:[],dl:[]}),xb=false,xt=0;
+  const strip=m=>({id:m.id,d:m.d,t:m.t||'',n:m.n||'',k:m.k,p:m.p});
+  function snap(){return {meals:MEALS.map(strip),logs:BODY.logs.slice(),wk:BODY.wk,steps:HSTEPS}}
+  async function xrun(){
+    if(!connected()||xb)return;xb=true;
+    try{
+      const sn=snap(),h=JSON.stringify(sn);
+      const mi=new Set(sn.meals.map(m=>m.id)),ld=new Set(sn.logs.map(l=>l.d));
+      const dm=X0.dm.concat(X0.m.filter(id=>!mi.has(id))),dl=X0.dl.concat(X0.l.filter(d=>!ld.has(d)));
+      if(h!==X0.h||dm.length||dl.length){
+        await call({op:'xsync',meals:sn.meals,logs:sn.logs,wk:sn.wk,steps:sn.steps,delMeals:dm,delLogs:dl});
+        X0={h:h,m:[...mi],l:[...ld],dm:[],dl:[]};ls.set(XK,X0);
+      }
+      /* シートにあって端末にないものを取り込む */
+      const r=await call({op:'xget'});let ch=false;
+      (r.meals||[]).forEach(m=>{if(m&&m.id&&!mi.has(m.id)&&/^\d{4}-\d{2}-\d{2}$/.test(m.d)&&isFinite(m.k)&&isFinite(m.p)){MEALS.push({id:String(m.id),d:m.d,t:m.t,n:m.n,k:+m.k,p:+m.p});mi.add(m.id);ch=ch||'m'}});
+      if(ch){saveMeals()}
+      const nb=cleanBody({logs:r.logs||[],wk:r.wk||{}});let cb=false;
+      nb.logs.forEach(l=>{if(!ld.has(l.d)){BODY.logs.push(l);ld.add(l.d);cb=true}});
+      Object.keys(nb.wk).forEach(k=>{if(!BODY.wk[k]){BODY.wk[k]=nb.wk[k];cb=true}});
+      if(cb){BODY.logs.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);saveBody()}
+      let cs=false;
+      Object.keys(r.steps||{}).forEach(d=>{const n=+r.steps[d];if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&n>0&&n>(HSTEPS[d]||0)){HSTEPS[d]=Math.min(99999,Math.round(n));cs=true}});
+      if(cs)try{localStorage.setItem(HK,JSON.stringify(HSTEPS))}catch(e){}
+      if(ch||cb||cs){renderMeals();renderCut();toast('シートから復元しました ✓','端末になかった記録を取り込みました')}
+      const sn2=snap();X0={h:JSON.stringify(sn2),m:sn2.meals.map(m=>m.id),l:sn2.logs.map(l=>l.d),dm:[],dl:[]};ls.set(XK,X0);
+    }catch(e){}
+    xb=false;
+  }
+  function later(){clearTimeout(xt);xt=setTimeout(xrun,2500)}
+  setInterval(()=>{try{if(JSON.stringify(snap())!==X0.h)later()}catch(e){}},4000);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)xrun();else later()});
+  window.addEventListener('online',later);
+  window.xsyncNow=xrun;
+  later();setTimeout(()=>{try{flush()}catch(e){}},1500);
+})();
+
+/* ---------- 食事制限(残りkcal・計画ライン・週次判定) ---------- */
+(function(){
+  const DK='gym-diet-v1';
+  let D=Object.assign({age:35,h:171,w0:78,wt:66,dl:'2027-06-30',act:1.4,kcal:1800,prot:140,spread:3,floor:1500,pfloor:125,capK:0,capP:20,steps:8000,sfloor:6000,capS:2000,wsp:2,dis:'',log:[]},ls.get(DK,{})||{});
+  const nm=(v,lo,hi,d)=>{const n=parseFloat(v);return isFinite(n)&&n>=lo&&n<=hi?n:d};
+  function norm(){D.age=nm(D.age,15,90,35);D.h=nm(D.h,120,220,171);D.w0=nm(D.w0,30,200,78);D.wt=nm(D.wt,30,200,66);if(!/^\d{4}-\d{2}-\d{2}$/.test(D.dl))D.dl='2027-06-30';D.act=nm(D.act,1.1,2.2,1.4);D.kcal=Math.round(nm(D.kcal,1000,4000,1800));D.prot=Math.round(nm(D.prot,60,300,140));D.spread=Math.round(nm(D.spread,1,14,3));D.floor=Math.round(nm(D.floor,1000,3000,1500));D.pfloor=Math.round(nm(D.pfloor,60,300,125));D.capK=Math.round(nm(D.capK,0,1000,0));D.capP=Math.round(nm(D.capP,0,100,20));D.steps=Math.round(nm(D.steps,1000,40000,8000));D.sfloor=Math.round(nm(D.sfloor,0,40000,6000));D.capS=Math.round(nm(D.capS,0,10000,2000));D.wsp=Math.round(nm(D.wsp,1,8,2));if(!Array.isArray(D.log))D.log=[]}
+  norm();const dsave=()=>ls.set(DK,D);
+  /* 前日までの過不足を翌日以降の目標に繰り越す(直近14日・記録が800kcal未満の日は除外) */
+  const CS='2026-12-05';
+  function carry(){
+    const td=isoD(new Date()),from=isoD(addD(new Date(),-14)),st=CS>from?CS:from;
+    const ds=[...new Set(MEALS.filter(m=>m.d>=st&&m.d<td).map(m=>m.d))];
+    let bk=0,bp=0,n=0,skip=0;
+    ds.forEach(d=>{const t=dayTot(d);if(t.k<800){skip++;return}bk+=D.kcal-t.k;bp+=D.prot-t.p;n++});
+    const N=Math.max(1,D.spread);
+    const ak=Math.max(-(D.kcal-D.floor),Math.min(D.capK,bk/N)),ap=Math.max(-(D.prot-D.pfloor),Math.min(D.capP,bp/N));
+    return{ak:Math.round(ak),ap:Math.round(ap),bk:Math.round(bk),bp:Math.round(bp),n:n,skip:skip}
+  }
+  function stepCarry(){
+    const td=isoD(new Date()),from=isoD(addD(new Date(),-14)),st=CS>from?CS:from;let bal=0,n=0;
+    for(let d=P(st);isoD(d)<td;d=addD(d,1)){const v=dSteps(isoD(d));if(v>0){bal+=D.steps-v;n++}}
+    const N=Math.max(1,D.spread),adj=Math.max(-(D.steps-D.sfloor),Math.min(D.capS,bal/N));
+    return{adj:Math.round(adj/10)*10,bal:Math.round(bal),n:n,spread:N}
+  }
+  window.stepCarry=stepCarry;
+  /* 週次の目標(ジム回数・記録日数・タンパク質達成日数・歩数達成日数・部位別セット数)の繰り越し */
+  const WC0='2026-11-30';/* 計測開始の週(11/27開始の初週は途中なので除外) */
+  function wkActual(ws){
+    const we=new Date(ws.getTime()+7*DAY),inW=d=>{const x=P(d);return x>=ws&&x<we};
+    const wkS=S.filter(s=>inW(s.d)),wk=BODY.wk[isoD(ws)]||{p:0,st:0};
+    const pt=ps=>wkS.reduce((a,x)=>a+x.it.reduce((b,i)=>b+((EX[i[0]]&&ps.includes(EX[i[0]].p))?i[1].length:0),0),0);
+    return{sess:wkS.length,wD:BODY.logs.filter(l=>l.w!=null&&inW(l.d)).length,p:Math.max(wk.p,autoPDays(ws,we)),st:Math.max(wk.st,autoStepDays(ws,we)),chest:pt(['胸']),back:pt(['背中']),leg:pt(['脚','お尻']),sho:pt(['肩']),abs:pt(['体幹'])}
+  }
+  const WK={sess:3,wD:3,p:5,st:5,chest:10,back:10,leg:10,sho:6,abs:6};
+  const WMAX={sess:4,wD:4,p:5,st:5};
+  function weekCarryAt(ws){
+    const out={};const N=Math.max(1,D.wsp);
+    const list=[];for(let i=4;i>=1;i--){const w=new Date(ws.getFullYear(),ws.getMonth(),ws.getDate()-7*i);if(isoD(w)>=WC0)list.push(w)}
+    const acts=list.map(wkActual);
+    Object.keys(WK).forEach(k=>{
+      const b=WK[k];let bal=0;acts.forEach(a=>{bal+=b-a[k]});
+      const hi=WMAX[k]!=null?WMAX[k]:Math.round(b*1.3),lo=Math.max(1,Math.round(b*0.6));
+      const adj=acts.length?Math.round(Math.max(lo-b,Math.min(hi-b,bal/N))):0;
+      out[k]={base:b,adj:adj,tgt:b+adj,bal:bal,n:acts.length}
+    });
+    return out
+  }
+  window.weekCarryAt=weekCarryAt;window.wkActual=wkActual;
+  window.weekTarget=function(k,b){try{const c=weekCarryAt(monOf(new Date()))[k];return c?c.tgt:b}catch(e){return b}};
+  window.weekNote=function(k){try{const c=weekCarryAt(monOf(new Date()))[k];return c&&c.adj?' <small style="color:var(--muted);font-weight:500">基準'+c.base+(c.adj>0?'+':'')+c.adj+'</small>':''}catch(e){return ''}};
+  PLAN.steps=D.steps;
+  Object.defineProperty(PLAN,'kcal',{get:()=>D.kcal+carry().ak,set:v=>{D.kcal=Math.round(v)},configurable:true,enumerable:true});
+  Object.defineProperty(PLAN,'prot',{get:()=>D.prot+carry().ap,set:v=>{D.prot=Math.round(v)},configurable:true,enumerable:true});
+  const curW=()=>BODY.logs.length?BODY.logs[BODY.logs.length-1].w:D.w0;
+  const bmr=w=>10*w+6.25*D.h-5*D.age+5, maint=w=>bmr(w)*D.act;
+  const addD=(d,n)=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);return x};
+  const planAt=d=>{const S=P(PLAN.start),E=P(D.dl),t=Math.max(0,Math.min(1,(d-S)/(E-S)));return D.w0+(D.wt-D.w0)*t};
+  function maAt(ds){const d=P(ds),a=BODY.logs.filter(l=>{const x=P(l.d);return x<=d&&x>=addD(d,-6)});return a.length?{v:a.reduce((s,l)=>s+l.w,0)/a.length,n:a.length}:null}
+  function streak(has){let d=new Date();d.setHours(0,0,0,0);const ok=has(isoD(d));if(!ok)d=addD(d,-1);let n=0;while(has(isoD(d))){n++;d=addD(d,-1)}return{n:n,ok:ok}}
+  function weekly(){
+    const td=new Date();td.setHours(0,0,0,0);const T=D.kcal;
+    let sum=0,n=0;for(let i=0;i<7;i++){const ds=isoD(addD(td,-i)),t=dayTot(ds);if(MEALS.some(m=>m.d===ds)){sum+=t.k;n++}}
+    const last=BODY.logs[BODY.logs.length-1],ma=last?maAt(last.d):null,pl=last?planAt(P(last.d)):D.w0;
+    const gap=ma?ma.v-pl:null,late=!!(ma&&ma.n>=3&&gap>0.3);
+    const wkKey=isoD(monOf(td)),next=T-100,floor=Math.round(bmr(curW()));
+    return{avg:n?Math.round(sum/n):null,n:n,ma:ma,pl:pl,gap:gap,late:late,wkKey:wkKey,next:next,floor:floor,can:next>=floor}
+  }
+  function renderKcl(){
+    const el=$('kcl');if(!el)return;
+    const td=isoD(new Date()),T=PLAN.kcal,tot=dayTot(td),ml=MEALS.filter(m=>m.d===td);
+    const k=Math.round(tot.k),rem=T-k,dset=new Set(MEALS.map(m=>m.d)),yd=isoD(addD(new Date(),-1));
+    let h='';
+    if(!ml.length)h+='<div class="kw">今日は未記録です<small>1食でも記録するまで、残りkcalは確定しません。未記録は超過より大きな失敗です。</small></div>';
+    if(!dset.has(yd))h+='<div class="kw">昨日('+md(yd)+')が未記録です<small>思い出せる範囲で今日中に入れてください。</small><button type="button" data-kj="'+yd+'">昨日を記録する</button></div>';
+    h+='<div class="kbig"><span>今日の残り</span><b class="num'+(!ml.length?' mu':rem<0?' ov':'')+'">'+(rem<0?'+'+comma(-rem):comma(rem))+'</b><span>kcal'+(rem<0?' 超過':'')+'</span></div>';
+    h+='<div class="tk"><i'+(rem<0?' class="ov"':'')+' style="width:'+Math.min(100,k/T*100)+'%"></i></div><div class="ksub">摂取 '+comma(k)+' / 上限 '+comma(T)+'kcal</div>';
+    const PT=PLAN.prot,pr=Math.round(PT-tot.p);
+    h+='<div class="kbig" style="margin-top:14px"><span>たんぱく質</span><b class="num" style="font-size:34px;color:#ff8aa0">'+(pr>0?pr:0)+'</b><span>g 残り / '+PT+'g</span></div>';
+    const cr=carry();
+    h+='<div class="ksub" style="margin-top:8px">繰り越し: 昨日までの累計 '+(cr.bk>0?'+':'')+comma(cr.bk)+'kcal・たんぱく質 '+(cr.bp>0?'+':'')+cr.bp+'g(記録'+cr.n+'日'+(cr.skip?'・記録不足で除外'+cr.skip+'日':'')+')<br>基準 '+comma(D.kcal)+'kcal → 今日 <b style="color:var(--ink)">'+comma(T)+'</b>('+(cr.ak>0?'+':'')+cr.ak+')、たんぱく質 '+D.prot+'g → <b style="color:var(--ink)">'+PT+'</b>g('+(cr.ap>0?'+':'')+cr.ap+')</div>';
+    h+='<button type="button" class="kreg" data-go="meal">食事を登録する</button>';
+    const lunch=ml.some(m=>m.t==='昼'),dinner=ml.some(m=>m.t==='夜');
+    if(lunch&&!dinner)h+='<div class="kdn'+(rem<0?' ov':'')+'">'+(rem<0?'昼までで上限を<b>'+comma(-rem)+'</b>kcal超えています。夜は主菜と野菜だけにします。':'夜に使える残り <b class="num">'+comma(rem)+'</b>kcal'+(rem<500?'<br>500kcal未満です。単品・揚げ物・ご飯大盛りは入りません。':''))+'</div>';
+    const ms=streak(d=>dset.has(d)),ws=streak(d=>BODY.logs.some(l=>l.d===d));
+    h+='<div class="kst"><span>食事記録 <b class="num">'+ms.n+'</b>日連続'+(ms.ok?'':'(今日は未記録)')+'</span><span>体重記録 <b class="num">'+ws.n+'</b>日連続'+(ws.ok?'':'(今日は未測定)')+'</span></div>';
+    const wk=weekly(),mon=monOf(new Date()),inW=l=>{const x=P(l.d);return x>=mon};
+    const waist=BODY.logs.some(l=>inW(l)&&l.ws!=null),ph=!!imgGet('gym-front-'+wk.wkKey);
+    h+='<div class="kwk">直近7日: 平均 <b class="num">'+(wk.avg==null?'-':comma(wk.avg))+'</b>kcal(記録'+wk.n+'/7日)/ 基準の上限 '+comma(D.kcal)+(wk.avg!=null?(wk.avg>D.kcal?' → <b style="color:#ff6b70">'+comma(wk.avg-D.kcal)+'超過</b>':' → 範囲内'):'')+
+      '<br>体重7日平均 <b class="num">'+(wk.ma?fmt(wk.ma.v):'-')+'</b>kg / 計画 <b class="num">'+fmt(wk.pl)+'</b>kg'+(wk.gap!=null?'(差 '+(wk.gap>0?'+':'')+wk.gap.toFixed(1)+'kg)':'')+
+      '<br>今週の腹囲 <b>'+(waist?'済':'未')+'</b> ・ 正面写真 <b>'+(ph?'済':'未')+'</b></div>';
+    if(wk.late&&D.dis!==wk.wkKey){
+      h+='<div class="kpr">体重が計画より'+wk.gap.toFixed(1)+'kg遅れています。'+(wk.can?'基準の上限を '+comma(D.kcal)+' → <b>'+comma(wk.next)+'</b>kcal に下げますか?':'目標を100kcal下げると '+comma(wk.next)+'kcal となり、基礎代謝('+comma(wk.floor)+'kcal)を下回ります。下げずに、歩数と食事の記録漏れを先に直してください。')+
+        '<div class="bt">'+(wk.can?'<button type="button" data-ka="1">承認して−100</button>':'')+'<button type="button" class="g" data-kn="1">今週は見送る</button></div></div>';
+    }
+    el.innerHTML=h;
+  }
+  function chartHtml(){
+    const S=P(PLAN.start),E=P(D.dl),L=BODY.logs.filter(l=>P(l.d)>=S);
+    const W=340,H=176,pl=34,pr=10,pt=10,pb=24,x=d=>pl+(d-S)/(E-S)*(W-pl-pr);
+    const ws=L.map(l=>l.w).concat([D.w0,D.wt]),lo=Math.floor(Math.min.apply(null,ws))-1,hi=Math.ceil(Math.max.apply(null,ws))+1,y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+    let g='';[lo,Math.round((lo+hi)/2),hi].forEach(v=>{g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#25252a"/><text x="'+(pl-6)+'" y="'+(y(v)+4)+'" fill="#8d8d95" font-size="10" text-anchor="end">'+v+'</text>'});
+    g+='<text x="'+pl+'" y="'+(H-6)+'" fill="#8d8d95" font-size="10">'+md(PLAN.start)+'</text><text x="'+(W-pr)+'" y="'+(H-6)+'" fill="#8d8d95" font-size="10" text-anchor="end">'+md(D.dl)+'</text>';
+    g+='<line x1="'+x(S)+'" y1="'+y(D.w0)+'" x2="'+x(E)+'" y2="'+y(D.wt)+'" stroke="#f3f3f5" stroke-width="1.5" stroke-dasharray="5 4" opacity=".7"/>';
+    const td=new Date();if(td>=S&&td<=E)g+='<line x1="'+x(td)+'" x2="'+x(td)+'" y1="'+pt+'" y2="'+(H-pb)+'" stroke="#3a3020"/>';
+    L.forEach(l=>{g+='<circle cx="'+x(P(l.d))+'" cy="'+y(l.w)+'" r="2.4" fill="#8d8d95"/>'});
+    const pts=L.map(l=>{const m=maAt(l.d);return x(P(l.d))+','+y(m.v)}).join(' ');
+    if(L.length>1)g+='<polyline points="'+pts+'" fill="none" stroke="#d4af6a" stroke-width="2.4" stroke-linejoin="round"/>';
+    else if(L.length===1){const m=maAt(L[0].d);g+='<circle cx="'+x(P(L[0].d))+'" cy="'+y(m.v)+'" r="3.4" fill="#d4af6a"/>'}
+    const wk=weekly();
+    return '<h3 style="margin:2px 0 4px;font-size:15px">体重と計画ライン <small style="color:var(--muted);font-weight:500">'+D.w0+'kg → '+D.wt+'kg</small></h3><div class="pch"><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="体重の推移と計画ライン">'+g+'</svg><div class="lg"><span style="color:#f3f3f5">┅ 計画</span><span style="color:#d4af6a">━ 7日移動平均</span><span>● 毎日の体重</span></div></div>'+
+      '<p class="note" style="margin:6px 0 12px">7日平均 '+(wk.ma?fmt(wk.ma.v):'-')+'kg / 計画 '+fmt(wk.pl)+'kg'+(wk.gap!=null?(wk.gap>0.3?' ・ 計画より'+wk.gap.toFixed(1)+'kg遅れ':' ・ 計画どおり'):'')+'</p>';
+  }
+  function dOut(){
+    const w=curW(),b=bmr(w),m=maint(w);
+    $('dOut').innerHTML='基礎代謝 '+comma(Math.round(b))+'kcal(男性・Mifflin-St Jeor式)/ 維持 '+comma(Math.round(m))+'kcal / 維持−500 = '+comma(Math.round(m-500))+'kcal。基準の上限は '+comma(D.kcal)+'kcal、今日の上限は '+comma(PLAN.kcal)+'kcalです(繰り越し反映後)。';
+  }
+  function dFill(){$('dAge').value=D.age;$('dH').value=D.h;$('dW0').value=D.w0;$('dWt').value=D.wt;$('dDl').value=D.dl;$('dAct').value=D.act;$('dK').value=D.kcal;$('dP').value=D.prot;$('dSp').value=D.spread;$('dFl').value=D.floor;$('dPf').value=D.pfloor;$('dCk').value=D.capK;$('dCp').value=D.capP;$('dSt').value=D.steps;$('dSf').value=D.sfloor;$('dCs').value=D.capS;$('dWs').value=D.wsp;dOut()}
+  function dRead(){D.age=$('dAge').value;D.h=$('dH').value;D.w0=$('dW0').value;D.wt=$('dWt').value;D.dl=$('dDl').value;D.act=$('dAct').value;D.kcal=$('dK').value;D.prot=$('dP').value;D.spread=$('dSp').value;D.floor=$('dFl').value;D.pfloor=$('dPf').value;D.capK=$('dCk').value;D.capP=$('dCp').value;D.steps=$('dSt').value;D.sfloor=$('dSf').value;D.capS=$('dCs').value;D.wsp=$('dWs').value;norm();PLAN.steps=D.steps;dsave();dOut();renderMeals();renderCut()}
+  ['dAge','dH','dW0','dWt','dDl','dAct','dK','dP','dSp','dFl','dPf','dCk','dCp','dSt','dSf','dCs','dWs'].forEach(i=>{$(i).onchange=dRead});
+  dFill();
+  $('kcl').onclick=e=>{
+    const g=e.target.closest('[data-go]');if(g){showTab(g.dataset.go);return}
+    const j=e.target.closest('[data-kj]');
+    if(j){$('mD').value=j.dataset.kj;document.querySelector('.tb[data-tab="meal"]').click();renderMeals();return}
+    if(e.target.closest('[data-kn]')){D.dis=weekly().wkKey;dsave();renderKcl();return}
+    if(e.target.closest('[data-ka]')){const w=weekly();if(!w.can)return;D.log.push({d:isoD(new Date()),from:D.kcal,to:w.next});D.kcal=w.next;D.dis='';dsave();dFill();renderMeals();renderCut();toast('目標を '+comma(w.next)+'kcal にしました ✓','基礎代謝 '+comma(w.floor)+'kcal を下回らない範囲です')}
+  };
+  /* 正面写真(週1・この端末のみ) */
+  function phSt(){const k='gym-front-'+isoD(monOf(new Date()));$('bPhT').textContent=imgGet(k)?'今週の正面写真: 保存済み':'今週の正面写真: 未保存(週1回、同じ場所・同じ光で撮ります)'}
+  $('bPh').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+    try{const d=await shrink(f);if(imgPut('gym-front-'+isoD(monOf(new Date())),d)){phSt();renderKcl();toast('正面写真を保存しました ✓','今週分です')}else toast('保存できませんでした','端末の保存容量が不足しています。古い食事の写真を削除してください','ng')}catch(err){toast('読み込めない写真です','別の写真で試してください','ng')}};
+  phSt();
+  /* 再描画に連結 */
+  const _rm=renderMeals;renderMeals=function(){_rm.apply(this,arguments);try{renderKcl()}catch(e){}};
+  const _rc=renderCut;renderCut=function(){_rc.apply(this,arguments);try{$('cut').insertAdjacentHTML('afterbegin',chartHtml());phSt();dOut()}catch(e){}try{renderKcl()}catch(e){}};
+  renderMeals();renderCut();try{renderToday()}catch(e){}
+})();
+
+/* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
+const BUILD='20261206141255';
+try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
+
+/* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
+try{if('scrollRestoration' in history)history.scrollRestoration='manual';window.scrollTo(0,0)}catch(e){}
+
+/* ---------- 通った日(パーソナル/自主トレ)・InBody推移 ---------- */
+(function(){
+  const PK='gym-pers-v1';
+  let PS={};try{const o=JSON.parse(localStorage.getItem(PK)||'{}');if(o&&typeof o==='object'&&!Array.isArray(o))PS=o}catch(e){}
+  const save=()=>{try{localStorage.setItem(PK,JSON.stringify(PS))}catch(e){}};
+  const WD=['日','月','火','水','木','金','土'];
+  const dl=d=>{const x=P(d);return (x.getMonth()+1)+'/'+x.getDate()+'('+WD[x.getDay()]+')'};
+  function days(){
+    const per=new Set(Object.keys(PS).filter(d=>(PS[d]||[]).length)),own=new Set();S0.forEach(x=>per.add(x.d));
+    S.forEach(s=>{if(s.it&&s.it.length&&!per.has(s.d))own.add(s.d)});
+    return{per,own};
+  }
+  let VM='';
+  function renderVis(){
+    const el=$('vis');if(!el)return;
+    const {per,own}=days(),all=[...per,...own];
+    if(!all.length){el.innerHTML='<p class="note">まだ記録がありません。</p>';return}
+    const ms=[...new Set(all.map(d=>d.slice(0,7)))].sort().reverse();
+    const cnt=m=>[[...per].filter(d=>d.startsWith(m)).length,[...own].filter(d=>d.startsWith(m)).length];
+    const mx=Math.max(1,...ms.map(m=>{const c=cnt(m);return c[0]+c[1]}));
+    let h='<div class="vlg"><span><i class="vp"></i>パーソナル</span><span><i class="vo"></i>自主トレ</span></div><div class="vbars">';
+    ms.slice().reverse().forEach(m=>{
+      const c=cnt(m);
+      h+='<div class="vb"><span class="vm">'+(+m.slice(5))+'月</span><div class="vt"><i class="vp" style="width:'+(c[0]/mx*100)+'%"></i><i class="vo" style="width:'+(c[1]/mx*100)+'%"></i></div><b class="num">'+c[0]+' + '+c[1]+'</b></div>';
+    });
+    h+='</div><p class="note" style="margin:4px 0 12px">右の数字は、パーソナル + 自主トレの日数です。</p>';
+    const cal=m=>{
+      const y=+m.slice(0,4),mo=+m.slice(5)-1,first=new Date(y,mo,1),n=new Date(y,mo+1,0).getDate(),off=(first.getDay()+6)%7;
+      let g='<div class="vc">'+['月','火','水','木','金','土','日'].map(x=>'<em>'+x+'</em>').join('');
+      for(let i=0;i<off;i++)g+='<span class="e"></span>';
+      for(let d=1;d<=n;d++){
+        const k=m+'-'+pad2(d),c=per.has(k)?'vp':own.has(k)?'vo':'';
+        g+='<span class="'+c+'">'+d+'</span>';
+      }
+      return g+'</div>';
+    };
+    const nowM=isoD(new Date()).slice(0,7),minM=ms[ms.length-1]<nowM?ms[ms.length-1]:nowM;
+    const mAdd=(m,k)=>{const x=new Date(+m.slice(0,4),+m.slice(5)-1+k,1);return x.getFullYear()+'-'+pad2(x.getMonth()+1)};
+    if(!VM||VM>nowM||VM<minM)VM=nowM;
+    const c=cnt(VM),today=isoD(new Date());
+    h+='<div class="vnav"><button type="button" data-vm="-1"'+(VM<=minM?' disabled':'')+'>◀ 前の月</button><div class="vt2"><b>'+VM.slice(0,4)+'年'+(+VM.slice(5))+'月</b><span>パーソナル '+c[0]+'日 ・ 自主トレ '+c[1]+'日</span></div><button type="button" data-vm="1"'+(VM>=nowM?' disabled':'')+'>次の月 ▶</button></div>'+cal(VM).replace(/<span class="(vp|vo|)">(\d+)<\/span>/g,(q,cl,dn)=>{const k=VM+'-'+pad2(+dn);return '<span class="'+(cl+(k===today?' td':'')).trim()+'">'+dn+'</span>'});
+    el.innerHTML=h+'<p class="note">パーソナルは、過去のプログラム記録の日とスクショを上げた日です。自主トレは、それ以外でトレーニングを入力した日です。同じ日は、パーソナルに数えます。</p>';
+  }
+  $('vis').onclick=e=>{const b=e.target.closest('[data-vm]');if(!b||b.disabled)return;const x=new Date(+VM.slice(0,4),+VM.slice(5)-1+(+b.dataset.vm),1);VM=x.getFullYear()+'-'+pad2(x.getMonth()+1);renderVis()};
+  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  function renderInb(){
+    const el=$('inb');if(!el)return;
+    const L=BODY.logs;if(!L.length){el.innerHTML='';return}
+    const f=(v,u,dg)=>v==null?'-':v.toFixed(dg==null?1:dg)+u;
+    const grp=(key)=>{const g={};L.forEach(l=>{const k=key(l.d);(g[k]=g[k]||[]).push(l)});return g};
+    const wkKey=d=>isoD(monOf(P(d))),moKey=d=>d.slice(0,7);
+    const rowsOf=(g,lab,n)=>Object.keys(g).sort().reverse().slice(0,n).map((k,i,ks)=>{
+      const a=g[k],w=avg(a.map(x=>x.w)),b=avg(a.filter(x=>x.bf!=null).map(x=>x.bf)),m=avg(a.filter(x=>x.mu!=null).map(x=>x.mu));
+      return{k,lab:lab(k),n:a.length,w,b,m};
+    });
+    const tbl=(rows)=>{
+      let h='<table class="mt2"><tr><th>期間</th><th>体重</th><th>体脂肪率</th><th>筋肉量</th><th>回</th></tr>';
+      rows.forEach((r,i)=>{
+        const nx=rows[i+1],dw=nx&&r.w!=null&&nx.w!=null?r.w-nx.w:null;
+        h+='<tr><td>'+r.lab+'</td><td>'+f(r.w,'kg')+(dw!=null?'<br><small style="color:var(--muted)">'+(dw>0?'+':'')+dw.toFixed(1)+'</small>':'')+'</td><td>'+f(r.b,'%')+'</td><td>'+f(r.m,'kg')+'</td><td>'+r.n+'</td></tr>';
+      });
+      return h+'</table>';
+    };
+    const wk=rowsOf(grp(l=>wkKey(l)),k=>md(k)+'〜',8),mo=rowsOf(grp(l=>moKey(l)),k=>k.slice(0,4)+'/'+(+k.slice(5)),12);
+    const first=L[0],last=L[L.length-1];
+    const dv=(a,b,u)=>a!=null&&b!=null?((b-a)>0?'+':'')+(b-a).toFixed(1)+u:'-';
+    el.innerHTML='<div class="r" style="display:flex;justify-content:space-between;margin-bottom:8px"><span>開始('+md(first.d)+')→最新('+md(last.d)+')</span><b class="num">体重 '+dv(first.w,last.w,'kg')+' ・ 体脂肪率 '+dv(first.bf,last.bf,'%')+' ・ 筋肉量 '+dv(first.mu,last.mu,'kg')+'</b></div>'+
+     '<h3 style="margin:10px 0 4px;font-size:15px">週平均(直近8週)</h3>'+tbl(wk)+'<h3 style="margin:14px 0 4px;font-size:15px">月平均</h3>'+tbl(mo)+
+     '<p class="note">各期間のInBody測定値の平均です。下の小さい数字は、ひとつ前の期間との体重差です。</p>';
+  }
+  function renderTh(){
+    const d=$('pD').value,keys=PS[d]||[];
+    $('pTh').innerHTML=keys.map((k,i)=>{const v=imgGet(k);return v?'<div class="th"><img alt="" src="'+v+'"><button type="button" data-pd="'+i+'" aria-label="外す">×</button></div>':''}).join('');
+    const n=Object.keys(PS).filter(x=>(PS[x]||[]).length).length;
+    $('pSt').textContent=keys.length?md(d)+' パーソナル済み':'パーソナル累計 '+n+'日';
+  }
+  $('pD').max=isoD(new Date());if(!$('pD').value)$('pD').value=isoD(new Date());
+  $('pD').onchange=renderTh;
+  $('pPh').onchange=async e=>{
+    const fs=[...(e.target.files||[])];e.target.value='';if(!fs.length)return;
+    const d=$('pD').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
+    let bad=0;
+    for(const f of fs){
+      try{const s=await shrink(f),k=IP+'p-'+d+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,4);
+        if(imgPut(k,s)){(PS[d]=PS[d]||[]).push(k)}else bad++}catch(x){bad++}
+    }
+    save();renderTh();renderVis();
+    toast(bad?'保存できない画像がありました':'保存しました ✓',bad?'端末の保存容量が不足しています':md(d)+'をパーソナルの日にしました',bad?'ng':undefined);
+  };
+  $('pTh').onclick=e=>{
+    const b=e.target.closest('[data-pd]');if(!b)return;
+    const d=$('pD').value,k=(PS[d]||[])[+b.dataset.pd];if(!k)return;
+    imgDel(k);PS[d].splice(+b.dataset.pd,1);if(!PS[d].length)delete PS[d];
+    save();renderTh();renderVis();
+  };
+  const orig=window.renderCut;
+  function all(){try{renderVis();renderInb();renderTh()}catch(x){}}
+  const w0=renderCut;renderCut=function(){const r=w0.apply(this,arguments);all();return r};
+  all();
+})();
+
+/* ---------- 自主トレ(今日のメニューを記録欄で選ぶ) ---------- */
+(function(){
+  const btn=$('jBtn'),pn=$('jp');if(!btn||!pn)return;
+  let open=false,pi=null,chosen=null;
+  const dow0=()=>new Date().getDay();
+  function planNames(x){return x.ex.map(e=>e[0]).concat(x.car?['ランニングマシン']:[])}
+  function defPlan(){
+    /* 曜日は使わない。今日すでに記録した種目が多いメニューを続け、なければ直近のメニューの次を出す */
+    const d=$('cDate').value,ss=S.filter(x=>x.it.some(i=>i[1].length)),ov=(x,date)=>{const s0=S.find(y=>y.d===date);return s0?planNames(x).filter(n=>s0.it.some(i=>i[0]===n&&i[1].length)).length:0};
+    const td=ss.find(x=>x.d===d);
+    if(td){let b=0,bi=-1;TPLAN.forEach((x,i)=>{const c=ov(x,d);if(c>b){b=c;bi=i}});if(bi>=0)return bi}
+    const lastS=ss.filter(x=>x.d<d).sort((a,b)=>a.d<b.d?1:-1)[0];
+    if(lastS){let b=0,bi=-1;TPLAN.forEach((x,i)=>{const c=ov(x,lastS.d);if(c>b){b=c;bi=i}});if(bi>=0)return (bi+1)%TPLAN.length}
+    return 0;
+  }
+  function doneOf(n){const d=$('cDate').value,s=S.find(x=>x.d===d);return s?s.it.find(i=>i[0]===n&&i[1].length):null}
+  function tgtTxt(n){
+    if(n==='ランニングマシン'){const c=carTgt()[0];return '傾斜'+c[2]+'% '+c[1]+'分'}
+    const tg=tgtOf(n);return tg?(tg[0][0]>0?fmt(tg[0][0])+'kg':'自重')+'×'+tg[0][1]+'×3':'10回×3(初回は軽めで)'
+  }
+  function setsOf(n){
+    if(n==='ランニングマシン')return carTgt();
+    return tgtOf(n)||[[0,10],[0,10],[0,10]];
+  }
+  function render(){
+    const pl=TPLAN[pi];
+    const names=pl.ex.map(e=>e[0]).concat(pl.car?['ランニングマシン']:[]);
+    const nx=names.find(n=>!doneOf(n)),nd=names.filter(n=>doneOf(n)).length;
+    $('jSub').textContent=open?'閉じる':(nd+'/'+names.length+' 完了');
+    btn.setAttribute('aria-expanded',open?'true':'false');
+    pn.hidden=!open;if(!open)return;
+    let h='<div class="jtabs">'+TPLAN.map((x,i)=>'<button type="button" data-jp="'+i+'"'+(i===pi?' class="on"':'')+'>'+x.t+'</button>').join('')+'</div>';
+    h+='<p class="why">'+pl.kind+'。曜日は固定しません。光っている種目から順に、タップして記録します。</p>';
+    h+=names.map(n=>{
+      const dn=doneOf(n),a=A[n],isOn=chosen===n&&!dn;
+      const last=dn?'今日 '+dn[1].map(t=>stx(n,t)).join(' / '):(a&&a.ss.length&&a.ss[a.n-1].sets.length?'前回 '+a.ss[a.n-1].sets.map(t=>stx(n,t)).join(' / '):'初回(軽めで)');
+      let sets='';
+      if(isOn){const ss=setsOf(n),car=n==='ランニングマシン';
+        sets='<div class="jsets">'+ss.map((t,i)=>'<i><small>'+(i+1)+'セット目</small>'+(car?(fmt(t[0])+'km/h<br>'+t[1]+'分'):(EX[n].k==='bw'?t[1]+'回':fmt(t[0])+'kg<br>×'+t[1]))+'</i>').join('')+'</div>'}
+      return '<button type="button" class="jx'+(dn?' dn':'')+(n===nx&&!isOn?' nx':'')+(isOn?' on':'')+'" data-jx="'+n+'"><span class="jh"><b>'+n+'</b><span class="num">'+(dn?'完了':tgtTxt(n))+'</span></span><small>'+last+'</small>'+sets+'</button>'}).join('');
+    pn.innerHTML=h;
+  }
+  btn.onclick=()=>{open=!open;if(pi==null)pi=defPlan();render()};
+  pn.onclick=e=>{
+    const t=e.target.closest('[data-jp]');if(t){pi=+t.dataset.jp;chosen=null;render();return}
+    const x=e.target.closest('[data-jx]');if(!x)return;
+    const n=x.dataset.jx;chosen=n;
+    loadPlan(n,setsOf(n));render();
+    const f=$('f');f.classList.add('jfocus');setTimeout(()=>f.classList.remove('jfocus'),2500);
+    try{f.scrollIntoView({behavior:'smooth',block:'start'})}catch(er){}
+  };
+  pi=defPlan();render();
+  const w=renderCut;renderCut=function(){const r=w.apply(this,arguments);try{if(chosen&&doneOf(chosen))chosen=null;render()}catch(er){}return r};
+  $('cDate').addEventListener('change',()=>{try{render()}catch(er){}});
+})();
+
+/* ---------- 週ミッションのペース警告(ホーム最上部) ---------- */
+(function(){
+  const el=$('wal');if(!el)return;
+  const DEF=[
+    ['sess','ジムに行く','回',1,1,0],['wD','InBody測定','回',1,1,0],
+    ['p','タンパク質130g以上','日',1,1,0],['st','歩数8,000歩以上','日',1,1,0],
+    ['chest','胸','セット',5,1,1],['back','背中','セット',5,1,1],['leg','脚・お尻','セット',5,1,1],
+    ['sho','肩','セット',3,1,1],['abs','腹','セット',3,1,1]
+  ];/* [key, 名前, 単位, 1日の上限, 平日のみ, セット系] */
+  function calc(){
+    const now=new Date(),td0=new Date(now.getFullYear(),now.getMonth(),now.getDate()),ws=monOf(td0),td=isoD(td0);
+    const base={sess:3,wD:3,p:5,st:5,chest:10,back:10,leg:10,sho:6,abs:6};
+    const act=window.wkActual(ws),sunD=new Date(ws.getTime()+6*DAY);
+    const doneToday={
+      sess:S.some(x=>x.d===td&&x.it.some(i=>i[1].length)),
+      wD:BODY.logs.some(l=>l.d===td&&l.w!=null),
+      p:dayTot(td).p>=130,st:dSteps(td)>=PLAN.steps
+    };
+    const gymToday=doneToday.sess;
+    const out=[];
+    DEF.forEach(([k,nm,u,cap,wkd,isSet])=>{
+      const tg=window.weekTarget(k,base[k]),rem=tg-act[k];
+      if(rem<=0)return;
+      const dn=isSet?gymToday:doneToday[k];
+      let days=0,wdays=0;
+      for(let d=new Date(td0);d<=sunD;d=new Date(d.getTime()+DAY)){
+        if(isoD(d)===td&&dn)continue;
+        days++;const w=d.getDay();if(w>=1&&w<=5)wdays++;
+      }
+      const avail=wkd?wdays:days,room=avail*cap;
+      const lbl=isSet?nm+' 週'+tg+'セット':nm+(k==='sess'||k==='wD'?'':'')+' 週'+tg+u.replace('日','日');
+      if(rem>room)out.push({lv:'ng',nm:lbl,rem:rem,u:u,txt:avail===0?'未達確定。今週はもう'+(wkd?'平日が':'日が')+'残っていません':'未達確定。'+(wkd?'平日':'')+'残り'+avail+'日で、全部やっても最大'+room+u+'。あと'+(rem-room)+u+'足りません'});
+      else if(rem>=room*0.8&&avail>0)out.push({lv:'wn',nm:lbl,rem:rem,u:u,txt:'崖っぷち。'+(wkd?'平日':'')+'残り'+avail+'日、1日'+Math.ceil(rem/avail)+u+'ずつ。1日でも休むと未達です'});
+    });
+    return out.sort((a,b)=>(a.lv==='ng'?0:1)-(b.lv==='ng'?0:1));
+  }
+  function render(){
+    let L=[];try{L=calc()}catch(e){}
+    if(!L.length){el.hidden=true;el.innerHTML='';return}
+    const ng=L.filter(x=>x.lv==='ng').length;
+    el.hidden=false;
+    const wd0=new Date().getDay(),dl=wd0>=1&&wd0<=5?6-wd0:0;
+    el.innerHTML='<div class="wh"><b>'+(ng?'🚨 今週は未達確定が'+ng+'件':'🚨 今週のミッション、崖っぷちです')+'</b><span>'+(dl?'金曜まで(今日を含めて)あと'+dl+'日':'今週の平日は終了')+'・平日5日(月〜金)の基準で計算</span></div>'+
+     L.map(x=>'<div class="wr '+x.lv+'"><b>'+x.nm+'</b><span class="num">あと'+x.rem+x.u+'</span><small>'+x.txt+'</small></div>').join('');
+  }
+  const w=renderCut;renderCut=function(){const r=w.apply(this,arguments);render();return r};
+  render();
+})();
+</script>
+</body>
+</html>
