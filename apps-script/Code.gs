@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-01a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-06a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -40,9 +40,14 @@ function doPost(e) {
   catch (err) { return out({ ok: false, error: "bad_request", message: "JSONが読めません" }); }
   try {
     var me = auth(req.pin);
-    if (!me) return out({ ok: false, error: "unauthorized", message: "PINが違います" });
+    if (!me) {
+      if (me === false) return out({ ok: false, error: "unauthorized", message: "PIN の間違いが続いたため、15 分ほど待ってから入り直してください" });
+      return out({ ok: false, error: "unauthorized", message: "PINが違います" });
+    }
     switch (String(req.action || "")) {
-      case "bootstrap": return out(Object.assign({ ok: true }, bootstrap(me), { took: Date.now() - t0 }));   // took＝サーバー内でかかった時間（ms）。アプリの window.__dbg.NET で見える
+      case "bootstrap": { var b = bootstrap(me); if (me.viaPin) b.token = issueToken_(me.name);   // PIN で入ったときだけ端末トークンを発行。以後アプリは PIN ではなくトークンを送る（2026-12-06）
+        return out(Object.assign({ ok: true }, b, { took: Date.now() - t0 })); }   // took＝サーバー内でかかった時間（ms）。アプリの window.__dbg.NET で見える
+      case "signout": revokeToken_(req.pin); return out({ ok: true });
       case "add":    return out(withLock(function () { return addDoc(me, req.col, req.rec); }));
       case "patch":  return out(withLock(function () { return patchDoc(me, req.col, req.id, req.obj); }));
       case "remove": return out(withLock(function () { return removeDoc(me, req.col, req.id); }));
@@ -138,12 +143,57 @@ function ensureSourcingColumn() {
   sh.getRange(1, 8).setValue((note ? note + " " : "") + "「仕入れ」にチェックのある人だけ、アプリの仕入れタブ（EXAmuse の発注）を使える。管理者は常に可。");
   return "added";
 }
-function auth(pin) {
-  pin = clean(pin);
-  if (!pin) return null;
-  var hit = staffRows().filter(function (r) { return r.active && r.pin && r.pin === pin; })[0];
+/* 認証（2026-12-06 セキュリティ見直し）
+   - 端末トークン（英数 32 文字）：PIN でログインしたときに発行し、アプリは以後これを送る。有効 90 日。スタッフタブの「有効」を外すとトークンも使えなくなる。
+   - PIN：ログイン（bootstrap）のときだけ。間違いが 15 分に 10 回続くと、その後 15 分はどの PIN も受け付けない（総当たり対策。ウェブアプリは匿名で叩けるため）。
+     間違えるたびに 1 秒待たせる。戻り値 false＝ロック中（doPost が文言を変える）。 */
+var TOKEN_LEN = 32, TOKEN_DAYS = 90, LOCK_MAX = 10, LOCK_SEC = 900;
+function auth(cred) {
+  cred = clean(cred);
+  if (!cred) return null;
+  if (cred.length === TOKEN_LEN && /^[A-Za-z0-9]+$/.test(cred)) return tokenUser_(cred);   // トークン（PIN がこの形になることはまず無い）
+  var cache = CacheService.getScriptCache();
+  var fails = num(cache.get("pinfail"));
+  if (fails >= LOCK_MAX) return false;
+  var hit = staffRows().filter(function (r) { return r.active && r.pin && r.pin === cred; })[0];
+  if (!hit) { Utilities.sleep(1000); cache.put("pinfail", String(fails + 1), LOCK_SEC); return null; }
+  return { name: hit.name, role: hit.role, sourcing: !!hit.sourcing, viaPin: true };
+}
+function tokenUser_(tok) {
+  var pr = PropertiesService.getScriptProperties(), raw = pr.getProperty("tok_" + tok);
+  if (!raw) return null;
+  var t; try { t = JSON.parse(raw); } catch (e) { return null; }
+  if (!t || !t.name || num(t.exp) < Date.now()) { pr.deleteProperty("tok_" + tok); return null; }
+  var hit = staffRows().filter(function (r) { return r.active && r.name === t.name; })[0];   // 「有効」を外した人のトークンは使えない。権限は今のスタッフタブの値
   return hit ? { name: hit.name, role: hit.role, sourcing: !!hit.sourcing } : null;
 }
+function issueToken_(name) {
+  var chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789", tok = "";
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, name + "|" + Date.now() + "|" + Math.random() + "|" + Utilities.getUuid());
+  for (var i = 0; i < TOKEN_LEN; i++) tok += chars.charAt(((bytes[i % bytes.length] + 256) * 31 + Math.floor(Math.random() * 1e6)) % chars.length);
+  var pr = PropertiesService.getScriptProperties();
+  pr.setProperty("tok_" + tok, JSON.stringify({ name: name, exp: Date.now() + TOKEN_DAYS * 86400000, at: nowIso() }));
+  try {   // 期限切れのトークンを掃除（プロパティを増やし続けない）
+    var all = pr.getProperties(), now = Date.now();
+    Object.keys(all).forEach(function (k) { if (k.indexOf("tok_") !== 0) return; var v; try { v = JSON.parse(all[k]); } catch (e) { v = null; } if (!v || num(v.exp) < now) pr.deleteProperty(k); });
+  } catch (e) {}
+  return tok;
+}
+function revokeToken_(tok) { tok = clean(tok); if (tok.length === TOKEN_LEN) { try { PropertiesService.getScriptProperties().deleteProperty("tok_" + tok); } catch (e) {} } }
+/* 管理者がエディタから実行：全員のトークンを無効にする（全端末でログインし直し） */
+function revokeAllTokens() {
+  var pr = PropertiesService.getScriptProperties(), all = pr.getProperties(), n = 0;
+  Object.keys(all).forEach(function (k) { if (k.indexOf("tok_") === 0) { pr.deleteProperty(k); n++; } });
+  return n + " 件のトークンを無効にしました";
+}
+/* スタッフ（管理者以外）が書いてよい settings の id：自分の「確認済み」「目標」と、全員で足していく pcFeedback／issueFixed、景品の表示設定 prizeOpt。
+   visitPay（給与単価）・bizGoal（利益目標）・decisions（けさの判断）・team などは管理者だけ（2026-12-06） */
+function settingsAllowed_(me, id) {
+  if (!me || me.role === "admin") return true;
+  id = String(id || "");
+  return id === "issueDone-" + me.name || id === "goal-" + me.name || id === "pcFeedback" || id === "issueFixed" || id === "prizeOpt";
+}
+var STAFF_HIDDEN_SETTINGS = ["bizGoal", "decisions", "team"];   // 管理者だけが使う設定。スタッフの起動データには入れない
 function staffNames() {
   return staffRows().filter(function (r) { return r.active; }).map(function (r) { return r.name; });
 }
@@ -200,6 +250,7 @@ function stripId(rec) { var o = {}; for (var k in rec) if (k !== "id") o[k] = re
 function addDoc(me, col, rec) {
   if (COLS.indexOf(col) < 0) throw new Error("不明な保存先: " + col);
   rec = rec || {};
+  if (col === "settings" && !settingsAllowed_(me, rec.id)) throw new Error("この設定は管理者だけが変えられます");
   // 同じ cid（端末が付けた id）の記録が既にあれば、それを返す（電波が弱くて応答だけ落ちたあとの送り直しで二重に保存しない。2026-11-13）
   if (rec.cid) { var dup = findDocByCid(col, rec.cid); if (dup) return { ok: true, rec: dup, dup: true }; }
   var now = nowIso();
@@ -347,7 +398,11 @@ function patchDoc(me, col, id, obj) {
   if (!row) throw new Error("記録が見つかりません");
   var sh = dbSheet();
   var rec; try { rec = JSON.parse(sh.getRange(row, 6).getValue()); } catch (e) { rec = {}; }
-  Object.keys(obj || {}).forEach(function (k) { if (k !== "id") rec[k] = obj[k]; });
+  if (me.role !== "admin") {   // 2026-12-06：スタッフは自分の記録だけ（以前は誰の記録でも書き換えられた）
+    if (col === "settings") { if (!settingsAllowed_(me, id)) throw new Error("この設定は管理者だけが変えられます"); }
+    else { var owner = rec.by || rec.staff || ""; if (owner !== me.name) throw new Error("この記録は " + (owner || "別の人") + " さんのものなので修正できません"); }
+  }
+  Object.keys(obj || {}).forEach(function (k) { if (k !== "id" && k !== "by" && k !== "createdAt") rec[k] = obj[k]; });
   rec.id = id;
   sh.getRange(row, 4, 1, 3).setValues([[nowIso(), me.name, JSON.stringify(stripId(rec))]]);
   return { ok: true, rec: rec };
@@ -390,10 +445,10 @@ function removeDoc(me, col, id) {
   if (col === "prizes" || col === "weekly") markMetricsDirty_();
   if (COLS.indexOf(col) < 0) throw new Error("不明な保存先: " + col);
   var row = findDbRow(col, id);
-  if (row && me.role !== "admin") {                     // 削除は登録した本人か管理者だけ
+  if (row && me.role !== "admin") {                     // 削除は登録した本人か管理者だけ（2026-12-06：持ち主が空の古い記録・他人の設定も不可に）
     var rec; try { rec = JSON.parse(dbSheet().getRange(row, 6).getValue()); } catch (e) { rec = {}; }
-    var owner = rec.by || rec.staff || "";
-    if (owner && owner !== me.name) throw new Error("この記録は " + owner + " さんが登録したものなので削除できません");
+    if (col === "settings") { if (!settingsAllowed_(me, id)) throw new Error("この設定は管理者だけが消せます"); }
+    else { var owner = rec.by || rec.staff || ""; if (owner !== me.name) throw new Error("この記録は " + (owner || "別の人") + " さんが登録したものなので削除できません"); }
   }
   var old = null;
   if (row) {
@@ -495,6 +550,7 @@ function rematerialize(rec, docs) {
 }
 function putDoc(me, col, id, obj) {
   if (COLS.indexOf(col) < 0) throw new Error("不明な保存先: " + col);
+  if (me.role !== "admin" && (col !== "settings" || !settingsAllowed_(me, id))) throw new Error("この設定は管理者だけが変えられます");   // 2026-12-06：給与単価・利益目標などをスタッフが書き換えられないように
   var rec = Object.assign({}, obj || {}); rec.id = id;
   var now = nowIso();
   var row = findDbRow(col, id);
@@ -508,10 +564,12 @@ function putDoc(me, col, id, obj) {
 function bootstrap(me) {
   // 2026-11-19（依頼⑪）：以前は 10 分トリガーが無いとき（ScriptProperties photoTrigger 無し）に、ここで importPhotoChecks（写真チェックの取り込み＋一度だけ処理＋在庫の作り直し＋必要指標）を
   // 起動の中で動かしていた。利用者の起動が数十秒〜数分止まる原因になるので、起動の中では重い処理をいっさいしない。取り込みは 10 分トリガー（setup／installTriggers）だけで行う。
+  var docs = readAllDocs();
+  if (me.role !== "admin") docs.settings = (docs.settings || []).filter(function (d) { return STAFF_HIDDEN_SETTINGS.indexOf(String(d.id)) < 0; });   // 利益目標・けさの判断は管理者だけ（2026-12-06）
   return {
-    me: me,
+    me: { name: me.name, role: me.role, sourcing: me.sourcing },
     staff: staffNames(),
-    docs: readAllDocs(),
+    docs: docs,
     sheet_master: cachedJson("sheet_master", 120, readPrizeMaster),
     stores: cachedJson("stores", 300, readPastStores),
     photo_checks: cachedJson("photo_checks", 300, readPhotoChecks),   // 写真の自動チェックの結果（fid → 結果）。アプリで登録者に見せる

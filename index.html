@@ -1887,6 +1887,7 @@ async function submitGate(auto){
   } finally { btn.disabled=false; }
 }
 function signOut(){
+  if (PIN && PIN.length===32){ try{ api("signout", null, {timeout:8000}).catch(()=>{}); }catch(e){} }   // 端末トークンをサーバーでも無効に（失敗しても続ける）
   PIN=""; ME=null; try{ localStorage.removeItem(PIN_KEY); localStorage.removeItem(CACHE_KEY); }catch(e){}
   Store.data={weekly:[],prizes:[],expenses:[],settings:[]}; Store.mode="offline"; Store.paintMode(); render(); showGate("");
 }
@@ -1964,6 +1965,7 @@ const Store = {
     try{ renderNetBar(); }catch(e){}
   },
   applyBootstrap(r){
+    if (r && r.token){ PIN = String(r.token); try{ localStorage.setItem(PIN_KEY, PIN); }catch(e){} }   // 2026-12-06：PIN で入ったらサーバーが端末トークンを返す。以後はトークンを送り、PIN は端末に残さない
     // 途中で例外が出ても「オンライン」にはなるように、段階ごとに囲む。出たエラーは NET.uiErr としてバーに出す
     const guard = (what, f) => { const t=Date.now(); try { f(); bootLog("適用："+what, `${Date.now()-t}ms`); } catch(e){ console.error(what, e); NET.uiErr = `${what}：${String(e && e.message || e).slice(0,120)}`; NET.lastErr = NET.uiErr; NET.lastErrAt = Date.now(); bootLog("⚠ 適用："+what, String(e && e.message || e)); } };
     NET.uiErr = "";
@@ -5543,11 +5545,11 @@ function renderMorning(){
       ${pace}
       <div class="mo-line">このペースだと月末 <b>${yen(Math.round(proj))}</b> 円${goal>0?`（目標まで ${proj>=goal?"届く見込み":"あと "+yen(Math.round(goal-proj))+" 円足りない"}）`:""}。先月（${jpMonth(prevMon)}）は <b>${yen(Math.round(prev.profit))}</b> 円。売上 ${yen(cur.sales)} 円・記録 ${cur.n} 件。</div></div>
     <div class="mo-box"><div class="mo-k"><span>② 今日決めること（${cands.length} 件）</span></div>
-      ${cands.length ? cands.map((c,i)=>`<div class="mo-item"><span class="t">${c.text}</span><span class="d">${c.detail}</span>
+      ${cands.length ? cands.map((c,i)=>`<div class="mo-item"><span class="t">${esc(c.text)}</span><span class="d">${esc(c.detail)}</span>
         <div class="mo-acts">${["やる","やらない","保留"].map(ch=>`<button type="button" class="${ch==="やる"?"go":""}" data-mo="${i}" data-ch="${ch}">${ch}</button>`).join("")}</div></div>`).join("")
         : `<div class="mo-empty">いま決めることはありません。空き枠なし・滞留なし・全店 3 日以内に巡回ずみ。</div>`}</div>
     <div class="mo-box"><div class="mo-k"><span>③ 答え合わせ（7 日以上前に「やる」と決めたこと）</span><span>${judged.length?`勝率 ${hits}／${judged.length}`:""}</span></div>
-      ${dec.length ? dec.slice(0,6).map(d=>`<div class="mo-res ${d.res.hit===true?"hit":d.res.hit===false?"miss":""}"><span class="mk">${d.res.hit===true?"✔":d.res.hit===false?"✘":"…"}</span><span class="tx">${d.text}<small>${jpDate(String(d.at).slice(0,10))} に「やる」→ ${esc(d.res.text)}</small></span></div>`).join("")
+      ${dec.length ? dec.slice(0,6).map(d=>`<div class="mo-res ${d.res.hit===true?"hit":d.res.hit===false?"miss":""}"><span class="mk">${d.res.hit===true?"✔":d.res.hit===false?"✘":"…"}</span><span class="tx">${esc(d.text)}<small>${jpDate(String(d.at).slice(0,10))} に「やる」→ ${esc(d.res.text)}</small></span></div>`).join("")
         : `<div class="mo-empty">まだありません。②で「やる」と決めたことが、7 日後にここで答え合わせになります。</div>`}</div>`;
   el._cands = cands;
   const gb=$("#moGoal"); if (gb) gb.onclick = async ()=>{ const v=prompt("今月の利益目標（円）。粗利＝売上 − 景品原価 − 場所代 − 経費 − 人件費", goal>0?String(goal):""); if (v===null) return; const n=num(String(v).replace(/[^\d]/g,"")); await Store.put("settings","bizGoal",{profit:n}); toast(n>0?`利益目標を ${yen(n)} 円にしました`:"利益目標を消しました"); };
@@ -6140,7 +6142,7 @@ Store.init().then(()=>{ if (Store.mode!=="cloud") renderStaged(); }).catch(e=>{ 
 PQ.init().then(()=>{ renderSendBar(); renderLogList(); pump(true); });
 window.addEventListener("online", ()=>pump(true));
 if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__dbg = {labAgg, prizeIntervals, Store, F, validateVisit, startEdit, stockOf, todayStr, 
-  get PHOTOS(){ return PHOTOS; }, get PHOTO_BUSY(){ return PQ.inflight; }, get EDIT(){ return EDIT; }, get R(){ return R; }, counterPlays, salesDelta, NET, BOOT, get PIN(){ return PIN; }, get ME(){ return ME; }, canSource, ensureTab, PQ:()=>PQ.items.map(i=>({id:i.recId,kind:i.kind,tries:i.tries,h:(i.h||"").slice(0,6)})), OUTBOX:()=>OUTBOX.map(o=>({cid:o.cid,m:o.rec.machine,tries:o.tries,err:o.err})), pump, dataIssues, me, staffOf, photoCheckOf, photoCheckIsIssue, get PHOTO_CHECKS(){ return PHOTO_CHECKS; }};   // ローカル検証用（Playwright から中身を見る）
+  get PHOTOS(){ return PHOTOS; }, get PHOTO_BUSY(){ return PQ.inflight; }, get EDIT(){ return EDIT; }, get R(){ return R; }, counterPlays, salesDelta, signOut, NET, BOOT, get PIN(){ return PIN; }, get ME(){ return ME; }, canSource, ensureTab, PQ:()=>PQ.items.map(i=>({id:i.recId,kind:i.kind,tries:i.tries,h:(i.h||"").slice(0,6)})), OUTBOX:()=>OUTBOX.map(o=>({cid:o.cid,m:o.rec.machine,tries:o.tries,err:o.err})), pump, dataIssues, me, staffOf, photoCheckOf, photoCheckIsIssue, get PHOTO_CHECKS(){ return PHOTO_CHECKS; }};   // ローカル検証用（Playwright から中身を見る）
 
 
 })();
