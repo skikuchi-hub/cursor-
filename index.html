@@ -407,8 +407,8 @@ body.gbar-on #p-log{padding-bottom:72px}
 .empty{padding:26px 16px;text-align:center;color:var(--ink-3);font-size:12.5px;line-height:1.7}
 .empty b{display:block;font-size:26px;margin-bottom:6px;opacity:.5}
 .tblwrap{overflow-x:auto}
-#sumTbl.profit-off th:nth-child(n+8),#sumTbl.profit-off td:nth-child(n+8){display:none}
-#sumTbl.labor-off th:nth-child(8),#sumTbl.labor-off td:nth-child(8){display:none}   /* 人件費の列はスタッフには出さない（粗利は人件費を除いた値になる） */   /* 人件費・粗利・粗利率の列（粗利タイルと同じ条件で出す） */
+#sumTbl.profit-off th:nth-child(n+9),#sumTbl.profit-off td:nth-child(n+9){display:none}
+#sumTbl.labor-off th:nth-child(9),#sumTbl.labor-off td:nth-child(9){display:none}   /* 人件費の列はスタッフには出さない（粗利は人件費を除いた値になる） */   /* 人件費・粗利・粗利率の列（粗利タイルと同じ条件で出す） */
 table{border-collapse:collapse;width:100%;font-size:12px}
 th,td{padding:7px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
 th{font-size:10px;letter-spacing:.06em;color:var(--ink-3);font-weight:700;text-align:right;background:var(--surface-2)}
@@ -1517,7 +1517,7 @@ body{font-variant-numeric:tabular-nums}
             <div class="xhead"><span class="nm">月次サマリー（店舗別）</span><span class="ct" id="sumMonth">—</span></div>
             <div class="tblwrap">
               <table id="sumTbl">
-                <thead><tr><th>店舗</th><th>プレイ</th><th>売上</th><th>景品原価<br><small>税込</small></th><th>原価率</th><th>場所代</th><th>経費</th><th>人件費</th><th>粗利<small class="labor-note" hidden><br>人件費を除く</small></th><th>粗利率</th></tr></thead>
+                <thead><tr><th>店舗</th><th>巡回<br><small>回</small></th><th>プレイ</th><th>売上</th><th>景品原価<br><small>税込</small></th><th>原価率</th><th>場所代</th><th>経費</th><th>人件費</th><th>粗利<small class="labor-note" hidden><br>人件費を除く</small></th><th>粗利率</th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
@@ -4877,18 +4877,20 @@ function drawSummary(rows){
   const exCommon = exRows.filter(x=>!storeNames.has(x.store)).reduce((a,x)=>a+num(x.net),0), exAll = exRows.reduce((a,x)=>a+num(x.net),0);
   const used = STORES.filter(s=>rows.some(r=>r.store===s.n) || exOf(s.n)>0);
   if(!used.length && !exCommon){
-    tb.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--ink-3);padding:20px 8px">${jpMonth(selMonth)}のログがありません</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="11" style="text-align:center;color:var(--ink-3);padding:20px 8px">${jpMonth(selMonth)}のログがありません</td></tr>`;
     return;
   }
   // 粗利 ＝ 売上 − 景品原価 − 場所代 − 経費 − 人件費（店舗巡回 × 担当の単価）。横スクロールの表（2026-11-12 菊地さん「前の横スクロールの形に戻して」）
-  const line = (label,a,color,ex,lab)=>{ lab=lab||0; const gross=a.gross-ex-lab, gr=a.sales>0?gross/a.sales:null; return `<tr>
+  const visitsOf = sr => storeVisits(sr).length;   // 巡回回数＝担当・店舗・訪問日で 1 回（機械が何台でも 1 回）。2026-12-06 菊地さん「店舗名の右に巡回回数」
+  const line = (label,a,color,ex,lab,vis)=>{ lab=lab||0; const gross=a.gross-ex-lab, gr=a.sales>0?gross/a.sales:null; return `<tr>
     <td>${color?`<span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:${color};margin-right:6px"></span>`:""}${esc(label)}</td>
+    <td>${vis===undefined||vis===null?"—":vis}</td>
     <td>${yen(a.plays)}</td><td>${yen(a.sales)}</td><td>${yen(a.cost)}</td>
     <td style="color:${a.ratio>COST_TARGET?"var(--warning-ink)":"var(--ink)"}">${pct(a.ratio,1)}</td>
     <td>${yen(a.place)}</td><td>${yen(ex)}</td><td>${yen(lab)}</td><td style="color:${gross<0?"var(--critical-ink)":"var(--ink)"}">${yen(gross)}</td><td>${pct(gr,1)}</td></tr>`; };
-  tb.innerHTML = used.map(s=>{ const sr=rows.filter(r=>r.store===s.n); return line(s.n, agg(sr), storeColor(s.n), exOf(s.n), laborOf(sr)); }).join("")
-    + (exCommon ? `<tr><td>共通・その他（店舗なし）</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>${yen(exCommon)}</td><td>—</td><td style="color:var(--critical-ink)">${yen(-exCommon)}</td><td>—</td></tr>` : "")
-    + `<tr style="font-weight:700;background:var(--surface-2)">${line("全店 合計", agg(rows), null, exAll, laborOf(rows)).replace(/^<tr>|<\/tr>$/g,"")}</tr>`;
+  tb.innerHTML = used.map(s=>{ const sr=rows.filter(r=>r.store===s.n); return line(s.n, agg(sr), storeColor(s.n), exOf(s.n), laborOf(sr), visitsOf(sr)); }).join("")
+    + (exCommon ? `<tr><td>共通・その他（店舗なし）</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>${yen(exCommon)}</td><td>—</td><td style="color:var(--critical-ink)">${yen(-exCommon)}</td><td>—</td></tr>` : "")
+    + `<tr style="font-weight:700;background:var(--surface-2)">${line("全店 合計", agg(rows), null, exAll, laborOf(rows), visitsOf(rows)).replace(/^<tr>|<\/tr>$/g,"")}</tr>`;
 }
 
 /* --- tooltip --- */
