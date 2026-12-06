@@ -244,6 +244,19 @@ button,summary,.st{-webkit-user-select:none;user-select:none;-webkit-touch-callo
 .add{border:0;background:var(--soft);color:var(--red);border-radius:999px;font-size:15px;font-weight:800;padding:12px;cursor:pointer}
 .acts{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
 .acts .go,.acts .add{padding:12px 6px}
+/* ランニングマシン: 入力欄を大きく縦に並べ、登録ボタンから離す(誤入力防止) */
+.sr.c3{grid-template-columns:1fr;gap:12px;background:var(--field);border-radius:16px;padding:12px 12px 14px}
+.sr.c3 .ch{display:flex;justify-content:space-between;align-items:center}
+.sr.c3 .ch .sn{font-size:15px;text-align:left}
+.sr.c3 .ch button{height:36px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:700;background:var(--soft);color:var(--muted)}
+.sr.c3 .cf{display:grid;gap:4px}
+.sr.c3 .cl{font-size:13.5px;font-weight:700;color:var(--muted)}
+.sr.c3 .st{grid-template-columns:64px 1fr 64px;background:var(--bg,#0c0c0f);border-radius:14px}
+.sr.c3 .st button{height:60px;font-size:28px}
+.sr.c3 .st input.v{font-size:26px;padding:14px 0}
+form.cardio #sets{gap:14px}
+form.cardio .acts{margin-top:28px;padding-top:18px;border-top:1px solid var(--line);gap:14px}
+form.cardio .acts .add,form.cardio .acts .go{padding:16px 6px}
 #cOut:empty{display:none}
 .rec{border:0;background:var(--soft);color:var(--red);border-radius:999px;font-size:14.5px;font-weight:800;padding:10px 16px;cursor:pointer;margin-top:10px}
 .ur{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -1025,6 +1038,8 @@ renderList();
   $('cDate').max=ymd(today);
   const stp=(k,v,lab)=>'<div class="st"><button type="button" data-st="'+k+'" data-d="-1" aria-label="'+lab+'を減らす">−</button><input class="v" data-f="'+k+'" type="number" inputmode="'+(k==='w'?'decimal':'numeric')+'" step="'+(k==='w'?(isCar(sel.value)?'0.5':'0.1'):'1')+'" min="0" value="'+v+'" aria-label="'+lab+'"><button type="button" data-st="'+k+'" data-d="1" aria-label="'+lab+'を増やす">＋</button></div>';
   const row=(i,w,r,ic)=>{const bw=EX[sel.value].k==='bw',cd=isCar(sel.value);
+    if(cd){const f=(l,h)=>'<div class="cf"><span class="cl">'+l+'</span>'+h+'</div>';
+      return '<div class="sr c3"><div class="ch"><span class="sn">'+(i+1)+'セット目</span><button type="button" data-rm="'+i+'" aria-label="このセットを消す">× 消す</button></div>'+f('速度(km/h)',stp('w',w,(i+1)+'セット目の速度'))+f('時間(分)',stp('r',r,(i+1)+'セット目の時間'))+f('傾斜(%)',stp('i',ic||0,(i+1)+'セット目の傾斜'))+'</div>'}
     return '<div class="sr'+(cd?' c3':'')+'"><span class="sn">'+(i+1)+'</span>'+(bw?'<div class="bwl" data-f0="1">自重</div>':stp('w',w,(i+1)+'セット目の'+(isCar(sel.value)?'速度':'重量')))+stp('r',r,(i+1)+'セット目の'+(isCar(sel.value)?'時間':'回数'))+(cd?stp('i',ic||0,(i+1)+'セット目の傾斜'):'')+'<button type="button" data-rm="'+i+'" aria-label="このセットを消す">×</button></div>'};
   function fill(sets){box.innerHTML=sets.map((s,i)=>row(i,s[0],s[1],s[2])).join('')}
   function memo(){
@@ -1045,7 +1060,7 @@ renderList();
   function prefill(){
     memo();lastShow();
     const a=A[sel.value],cd=isCar(sel.value);
-    $('shW').textContent=cd?'速度(km/h)':'重量(kg)';$('shR').textContent=cd?'時間(分)':'回数';$('shI').style.display=cd?'':'none';document.querySelector('.shead').classList.toggle('c3',cd);
+    $('shW').textContent=cd?'速度(km/h)':'重量(kg)';$('shR').textContent=cd?'時間(分)':'回数';$('shI').style.display=cd?'':'none';document.querySelector('.shead').classList.toggle('c3',cd);document.querySelector('.shead').style.display=cd?'none':'';box.closest('form').classList.toggle('cardio',cd);
     if(a&&a.ss.length&&a.ss[a.n-1].sets.length)fill(a.ss[a.n-1].sets.map(cp3));
     else fill(cd?[[5,30,0]]:[[0,10],[0,10],[0,10]]);
   }
@@ -1928,7 +1943,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261206152123';
+const BUILD='20261206152423';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
