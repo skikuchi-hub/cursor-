@@ -1744,10 +1744,28 @@ function takeSteps(){
     }catch(e){}
   }catch(e){}
 }
+/* InBody(ヘルスケア)連携: ショートカットが #w=体重&bf=体脂肪率&mu=筋肉量&d=日付 を付けて開くと、体組成を保存する */
+function takeBody(){
+  try{
+    const h=location.hash||'';if(!/[#&]w=/.test(h))return;
+    const g=k=>{const m=new RegExp('[#&]'+k+'=([^&]*)').exec(h);if(!m)return null;let v=m[1];try{v=decodeURIComponent(v)}catch(e){}v=parseFloat(v.replace(/[,\s]/g,''));return isFinite(v)?v:null};
+    const dm=/[#&]d=(\d{4}-\d{2}-\d{2})/.exec(h);
+    const r={d:dm?dm[1]:isoD(new Date()),w:g('w'),bf:g('bf'),mu:g('mu'),ws:g('ws')};
+    const c=cleanBody({logs:[r]}).logs[0];
+    history.replaceState(null,'',location.pathname+location.search);
+    if(!c){toast('体組成を受け取れませんでした','体重の値が範囲外です');return}
+    const i=BODY.logs.findIndex(l=>l.d===c.d);
+    if(i>=0)BODY.logs[i]=Object.assign({},BODY.logs[i],c);else BODY.logs.push(c);
+    BODY.logs.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+    saveBody();renderCut();
+    toast('InBodyを取り込みました ✓',md(c.d)+'  '+fmt(c.w)+'kg'+(c.bf?'  体脂肪'+fmt(c.bf)+'%':''));
+  }catch(e){}
+}
+window.addEventListener('hashchange',takeBody);
 window.addEventListener('hashchange',takeSteps);
 U=clean(ls.get(LSK,[]));
 build();
-takeSteps();
+takeSteps();takeBody();
 stat(connected()?'同期を確認中':'この端末にのみ保存(スプレッドシート未連携)');
 flush();
 window.addEventListener('online',flush);
@@ -1943,7 +1961,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261206153512';
+const BUILD='20261206153534';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
