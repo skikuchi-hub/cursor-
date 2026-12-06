@@ -1189,7 +1189,7 @@ function addEntry(n,d,sets){
   U.push(en);curEx=n;persist({op:'add',entry:en});build();
   const a=A[n],x=a.ss.find(s=>s.d===d),gain=last.xp-prev;
   const g='<span class="num">+'+comma(gain)+'XP</span> 合計 '+comma(last.xp)+'XP('+last.rank+' Lv.'+last.lvl+')';
-  if(a.c.k==='cardio'){const dk=Math.round(x.sets.reduce((s,q)=>s+kmOf(q),0)*100)/100;return '<b class="big2 num">保存しました</b>この日 '+dk+'km('+x.sets.reduce((s,q)=>s+q[1],0)+'分)。<br>歩数の推定 '+comma(tmSteps(d))+'歩(目標'+comma(PLAN.steps)+'歩まで'+(tmSteps(d)>=PLAN.steps?'達成':'あと'+comma(PLAN.steps-tmSteps(d))+'歩')+')。<br>消費 約'+comma(tmKcal(d))+'kcal(安静時を除く)'+(typeof renderMeals==='function'?(renderMeals(),''):'')+'。'+g}
+  if(a.c.k==='cardio'){const dk=Math.round(x.sets.reduce((s,q)=>s+kmOf(q),0)*100)/100;return '<b class="big2 num">保存しました</b>この日 '+dk+'km('+x.sets.reduce((s,q)=>s+q[1],0)+'分)。<br>マシンの歩数 '+comma(tmSteps(d))+'歩を加算。この日の合計 '+comma(dSteps(d))+'歩(目標'+comma(PLAN.steps)+'歩まで'+(dSteps(d)>=PLAN.steps?'達成':'あと'+comma(PLAN.steps-dSteps(d))+'歩')+')。<br>消費 約'+comma(tmKcal(d))+'kcal(安静時を除く)'+(typeof renderMeals==='function'?(renderMeals(),''):'')+'。'+g}
   if(a.c.k==='ambig')return '<b class="big2 num">保存しました</b>この種目はkgの意味が未確認のため、成長の判定は出しません。'+g;
   if(!k0)return '<b class="big2 num">初記録</b>'+setTxt(x.top[0],x.top[1])+'を保存。次回の記録から比較できます。'+g;
   if(x.pr)return '<b class="big2 num">自己ベスト更新</b>推定1RM '+fmt(x.m)+'(それまでのベスト '+fmt(pre)+')。'+g;
@@ -1315,7 +1315,7 @@ function tmSteps(d){return Math.round(U.filter(u=>u.d===d&&u.n==='ランニン�
 const HK='gym-steps-v1';
 let HSTEPS=(()=>{try{const o=JSON.parse(localStorage.getItem(HK)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}})();
 function hSteps(d){const v=HSTEPS[d];return typeof v==='number'&&isFinite(v)&&v>0?v:0}
-function dSteps(d){return Math.max(hSteps(d),tmSteps(d))}
+function dSteps(d){return Math.min(99999,hSteps(d)+tmSteps(d))}
 function autoStepDays(ws,we){let n=0;for(let d=new Date(ws);d<we;d=new Date(d.getTime()+DAY)){if(dSteps(isoD(d))>=PLAN.steps)n++}return n}
 function dayTot(d){return MEALS.filter(m=>m.d===d).reduce((s,m)=>({k:s.k+m.k,p:s.p+m.p}),{k:0,p:0})}
 function autoPDays(ws,we){
@@ -1928,7 +1928,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261206142054';
+const BUILD='20261206151826';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
