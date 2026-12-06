@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-06a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-06b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -565,7 +565,16 @@ function bootstrap(me) {
   // 2026-11-19（依頼⑪）：以前は 10 分トリガーが無いとき（ScriptProperties photoTrigger 無し）に、ここで importPhotoChecks（写真チェックの取り込み＋一度だけ処理＋在庫の作り直し＋必要指標）を
   // 起動の中で動かしていた。利用者の起動が数十秒〜数分止まる原因になるので、起動の中では重い処理をいっさいしない。取り込みは 10 分トリガー（setup／installTriggers）だけで行う。
   var docs = readAllDocs();
-  if (me.role !== "admin") docs.settings = (docs.settings || []).filter(function (d) { return STAFF_HIDDEN_SETTINGS.indexOf(String(d.id)) < 0; });   // 利益目標・けさの判断は管理者だけ（2026-12-06）
+  if (me.role !== "admin") {
+    docs.settings = (docs.settings || []).filter(function (d) { return STAFF_HIDDEN_SETTINGS.indexOf(String(d.id)) < 0; })   // 利益目標・けさの判断は管理者だけ（2026-12-06）
+      .map(function (d) {
+        if (String(d.id) !== "visitPay") return d;
+        // 給与単価は本人の分だけ渡す。他の人は「単価あり／なし」だけ（ガソリン代を経費に数えない判定に使う）。菊地さん 2026-12-06「人件費は見えないようにして」
+        var rates = d.rates || {}, mine = {}; if (rates[me.name] !== undefined) mine[me.name] = rates[me.name];
+        var paid = Object.keys(rates).filter(function (n) { return n !== me.name && num(rates[n]) > 0; });
+        return { id: d.id, rates: mine, paid: paid };
+      });
+  }
   return {
     me: { name: me.name, role: me.role, sourcing: me.sourcing },
     staff: staffNames(),

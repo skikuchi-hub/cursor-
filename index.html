@@ -407,7 +407,8 @@ body.gbar-on #p-log{padding-bottom:72px}
 .empty{padding:26px 16px;text-align:center;color:var(--ink-3);font-size:12.5px;line-height:1.7}
 .empty b{display:block;font-size:26px;margin-bottom:6px;opacity:.5}
 .tblwrap{overflow-x:auto}
-#sumTbl.profit-off th:nth-child(n+8),#sumTbl.profit-off td:nth-child(n+8){display:none}   /* 人件費・粗利・粗利率の列（粗利タイルと同じ条件で出す） */
+#sumTbl.profit-off th:nth-child(n+8),#sumTbl.profit-off td:nth-child(n+8){display:none}
+#sumTbl.labor-off th:nth-child(8),#sumTbl.labor-off td:nth-child(8){display:none}   /* 人件費の列はスタッフには出さない（粗利は人件費を除いた値になる） */   /* 人件費・粗利・粗利率の列（粗利タイルと同じ条件で出す） */
 table{border-collapse:collapse;width:100%;font-size:12px}
 th,td{padding:7px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
 th{font-size:10px;letter-spacing:.06em;color:var(--ink-3);font-weight:700;text-align:right;background:var(--surface-2)}
@@ -1516,7 +1517,7 @@ body{font-variant-numeric:tabular-nums}
             <div class="xhead"><span class="nm">月次サマリー（店舗別）</span><span class="ct" id="sumMonth">—</span></div>
             <div class="tblwrap">
               <table id="sumTbl">
-                <thead><tr><th>店舗</th><th>プレイ</th><th>売上</th><th>景品原価<br><small>税込</small></th><th>原価率</th><th>場所代</th><th>経費</th><th>人件費</th><th>粗利</th><th>粗利率</th></tr></thead>
+                <thead><tr><th>店舗</th><th>プレイ</th><th>売上</th><th>景品原価<br><small>税込</small></th><th>原価率</th><th>場所代</th><th>経費</th><th>人件費</th><th>粗利<small class="labor-note" hidden><br>人件費を除く</small></th><th>粗利率</th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
@@ -1706,7 +1707,12 @@ const monthOf = wk => (wk||"").slice(0,7);
    設定が無い名前は VISIT_PAY_DEFAULT（柳瀬さん＝1,600円）。1店舗の巡回＝同じ担当・同じ店舗・同じ訪問日の記録のまとまり（機械が何台でも 1 回）。
    成績タブの粗利・月次サマリーでは人件費として引く。EXP には影響させない（まわるほど損に見えないように） */
 const VISIT_PAY_DEFAULT = [[/^柳瀬/, 1600]];
+/* 人件費はスタッフに見せない（2026-12-06 菊地さん）。サーバーはスタッフには本人の単価だけ渡し（visitPay.rates＝本人分、paid＝単価のある他の人の名前）、
+   アプリも管理者以外では他人の単価を 0 とし、粗利タイル・月次サマリーから人件費を外す（見出しに「人件費を除く」） */
+const laborVisible = () => !!(ME && ME.role==="admin");
+function paidStaff(){ const d = Store.rows("settings").find(r=>r.id==="visitPay"); return (d && Array.isArray(d.paid)) ? d.paid : []; }
 function visitRate(who){
+  if (!laborVisible() && who!==me()) return 0;                                            // 他人の単価はスタッフには無い
   const d = Store.rows("settings").find(r=>r.id==="visitPay"); const rates = (d && d.rates) || {};
   if (rates[who]!==undefined && rates[who]!=="") return num(rates[who]);
   const def = VISIT_PAY_DEFAULT.find(([re])=>re.test(who||"")); return def ? def[1] : 0;
@@ -1725,10 +1731,10 @@ function storeVisits(rows, who, mon){
   });
   return Array.from(seen.values()).sort((a,b)=>a.day.localeCompare(b.day));
 }
-const laborOf = rows => storeVisits(rows).reduce((a,v)=>a+visitRate(v.who),0);   // rows に含まれる記録の人件費（店舗巡回 × 単価）
+const laborOf = rows => laborVisible() ? storeVisits(rows).reduce((a,v)=>a+visitRate(v.who),0) : 0;   // rows に含まれる記録の人件費（店舗巡回 × 単価）。スタッフには 0（見せない）
 /* 給与（1店舗 1,600円）にガソリン代が含まれている人のガソリン代は、記録は残すが経費として数えない（二重計上を防ぐ。2026-11-07 菊地さん）。
    粗利・月次サマリー・EXP の経費差し引き すべてでこの判定を使う */
-const expCounted = r => !(r && r.kind==="ガソリン代" && visitRate(staffOf(r))>0);
+const expCounted = r => !(r && r.kind==="ガソリン代" && (visitRate(staffOf(r))>0 || paidStaff().includes(staffOf(r))));
 const expCountedRows = rows => (rows||[]).filter(expCounted);
 function addDays(isoStr,n){ const d=new Date(isoStr+"T00:00:00"); d.setDate(d.getDate()+n); return iso(d); }
 function jpDate(isoStr){ const p=(isoStr||"").split("-"); return p.length===3 ? `${+p[1]}/${+p[2]}` : isoStr; }
@@ -4722,7 +4728,7 @@ function renderDash(){
   $("#tProfit").textContent = yen(grossM);
   const gp=$("#tProfitPill");
   gp.className="pill "+(a.sales===0?"flat":grossM>0?"ok":"bad");
-  gp.textContent = a.sales===0 ? "—" : `粗利率 ${pct(grossM/a.sales,0)}${exMonthAll?`・経費 ${yen(exMonthAll)}円`:""}${laborM?`・人件費 ${yen(laborM)}円`:""}${(exMonthAll||laborM)?" ひき":""}`;
+  gp.textContent = a.sales===0 ? "—" : `粗利率 ${pct(grossM/a.sales,0)}${exMonthAll?`・経費 ${yen(exMonthAll)}円`:""}${laborM?`・人件費 ${yen(laborM)}円`:""}${(exMonthAll||laborM)?" ひき":""}${laborVisible()?"":"（人件費を除く）"}`;
   $("#tCost").textContent = a.ratio===null?"—":pct(a.ratio,1);
   const cp=$("#tCostPill"); const cs=costStatus(a.ratio);
   cp.className="pill "+(a.ratio===null?"flat":cs); cp.textContent=STATUS_WORD[cs];
@@ -4863,7 +4869,7 @@ function drawCostTrend(){
 function drawSummary(rows){
   $("#sumMonth").textContent = jpMonth(selMonth);
   const tb = $("#sumTbl tbody"); if (!tb) return;
-  { const t=$("#sumTbl"); if (t) t.classList.toggle("profit-off", !dashProfitOn()); }   // 人件費・粗利・粗利率の列は粗利タイルと同じ条件で出す
+  { const t=$("#sumTbl"); if (t){ t.classList.toggle("profit-off", !dashProfitOn()); t.classList.toggle("labor-off", !laborVisible()); const ln=t.querySelector(".labor-note"); if (ln) ln.hidden = laborVisible(); } }   // 人件費・粗利・粗利率の列は粗利タイルと同じ条件で出す。人件費の列は管理者だけ（2026-12-06）
   // 経費（経費台帳の日付がその月のもの）。店舗ごと＋「共通」（店舗が無い・その他）
   const exRows = expCountedRows(activeExpenses()).filter(x=>(x.date||"").slice(0,7)===selMonth);
   const exOf = store => exRows.filter(x=>x.store===store).reduce((a,x)=>a+num(x.net),0);
