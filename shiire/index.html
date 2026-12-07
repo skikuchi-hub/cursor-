@@ -213,7 +213,7 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
 .sw-hdr .back:active{transform:scale(.96)}
 .sw-hdr .chip.mini{min-height:36px}
 .sw-hdr .cnt{flex:1;min-width:0;text-align:center;font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sw-hdr .cnt small{display:block;font-size:10px;font-weight:600;color:var(--ink-3)}
+.sw-hdr .cnt small{display:block;font-size:10px;font-weight:600;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sw-hdr .chip.mini{padding:6px 9px}
 .sw-stage{flex:1;position:relative;z-index:1;min-height:0;touch-action:none;-webkit-user-select:none;user-select:none;padding:0 10px}
 .swc{position:absolute;left:10px;right:10px;top:32px;bottom:6px;background:#0b1020;border-radius:22px;overflow:hidden;box-shadow:0 14px 34px -14px rgba(0,0,0,.55);will-change:transform;transform-origin:50% 100%}
@@ -236,10 +236,11 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
 .swsize{position:absolute;left:12px;top:22px;font-size:11.5px;font-weight:800;color:#fff;background:rgba(199,59,43,.9);border-radius:8px;padding:4px 8px;pointer-events:none}
 .swtools{position:absolute;right:10px;top:20px;display:flex;flex-direction:column;gap:8px}
 .swtools button{width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.4);color:#fff;font-size:17px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.3)}
-.stamp{position:absolute;top:56px;padding:6px 14px;border:4px solid;border-radius:10px;font-family:var(--fs-display);font-size:32px;font-weight:900;letter-spacing:.06em;opacity:0;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.25);z-index:3}
+.stamp{position:absolute;top:56px;padding:6px 14px;border:4px solid;border-radius:10px;font-family:var(--fs-display);font-size:32px;font-weight:900;letter-spacing:.06em;white-space:nowrap;opacity:0;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.25);z-index:3}
 .stamp.like{left:18px;color:#3ddc84;border-color:#3ddc84;transform:rotate(-16deg)}
 .stamp.nope{right:18px;color:#ff5a5a;border-color:#ff5a5a;transform:rotate(16deg)}
 .stamp.hold{left:50%;top:auto;bottom:34%;color:#4fa8ff;border-color:#4fa8ff;transform:translateX(-50%)}
+.stamp.later{left:50%;color:#c8cfdb;border-color:#c8cfdb;transform:translateX(-50%);font-size:28px}
 /* 画像の上に敷く濃いグラデーション＋白文字の要点 */
 .swgrad{position:absolute;left:0;right:0;bottom:0;padding:70px 14px 14px;background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.55) 35%,rgba(0,0,0,.88) 100%);color:#fff;pointer-events:none}
 .swgrad .nm{font-family:var(--fs-display);font-weight:900;font-size:21px;line-height:1.25;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-shadow:0 1px 3px rgba(0,0,0,.6)}
@@ -273,10 +274,11 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
 .swdet .raw{font-size:11.5px;color:rgba(255,255,255,.7);margin-top:8px;word-break:break-all}
 .swdet .zb{margin-top:12px;width:100%;border:0;border-radius:12px;padding:12px;background:rgba(255,255,255,.16);color:#fff;font-weight:800;font-size:13px}
 /* 下のボタン（依頼㉑）：丸い記号の下に意味の文字。並びはスワイプの方向と同じ（左＝見送り・真ん中＝保留・右＝発注）。↺ 戻す は左端に小さく */
-.sw{--c-undo:#b8860b;--c-skip:#d93636;--c-hold:#1f6fd1;--c-order:#15934f}
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .sw{--c-undo:#f0b429;--c-skip:#ff6b6b;--c-hold:#5aa9ff;--c-order:#3ddc84} }
-:root[data-theme="dark"] .sw{--c-undo:#f0b429;--c-skip:#ff6b6b;--c-hold:#5aa9ff;--c-order:#3ddc84}
-.sw-acts{flex:none;display:flex;align-items:flex-end;justify-content:center;gap:12px;padding:6px 8px 8px}
+.sw{--c-undo:#b8860b;--c-skip:#d93636;--c-hold:#1f6fd1;--c-order:#15934f;--c-later:#5f6b7d}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .sw{--c-undo:#f0b429;--c-skip:#ff6b6b;--c-hold:#5aa9ff;--c-order:#3ddc84;--c-later:#aab4c3} }
+:root[data-theme="dark"] .sw{--c-undo:#f0b429;--c-skip:#ff6b6b;--c-hold:#5aa9ff;--c-order:#3ddc84;--c-later:#aab4c3}
+.sw-acts{flex:none;display:flex;align-items:flex-end;justify-content:center;gap:10px;padding:6px 8px 8px}
+@media (max-width:374px){.sw-acts{gap:6px}}
 .sw-acts button{width:auto;min-width:64px;height:auto;border-radius:14px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;padding:2px 4px 3px;transition:transform .1s;color:var(--ink-2);font-size:0;-webkit-tap-highlight-color:transparent}
 .sw-acts button:active{transform:scale(.92)}
 .sw-acts button b{width:54px;height:54px;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;box-shadow:0 6px 18px -8px rgba(0,0,0,.45),0 0 0 1px var(--line)}
@@ -284,23 +286,27 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
 .sw-acts .undo{min-width:52px;color:#e3a008}.sw-acts .undo b{width:46px;height:46px;font-size:22px}.sw-acts .undo span{color:var(--c-undo);font-size:12px}
 .sw-acts .nope{color:#ff4d4d}.sw-acts .nope b{width:62px;height:62px;font-size:30px}.sw-acts .nope span{color:var(--c-skip)}
 .sw-acts .hold{color:#2f8fff}.sw-acts .hold span{color:var(--c-hold)}
+/* ↓ スキップ（依頼㉒）：判断を保存しない。灰色・少し小さめ */
+.sw-acts .later{min-width:56px;color:#8a94a6}.sw-acts .later b{width:50px;height:50px;font-size:24px}.sw-acts .later span{color:var(--c-later)}
 .sw-acts .like{color:#20c46a}.sw-acts .like b{width:62px;height:62px;font-size:32px}.sw-acts .like span{color:var(--c-order)}
 .sw-acts button:disabled{opacity:.35}
 /* カードの上の案内行：← 見送り／↑ 保留／発注 →（いつも薄く。ドラッグ中は引いている方向だけ濃く） */
 .sw-guide{position:absolute;left:10px;right:10px;top:0;height:30px;display:flex;align-items:center;justify-content:space-between;gap:6px;pointer-events:none;z-index:15}
 .sw-guide .g{display:inline-flex;align-items:center;gap:3px;font-size:12.5px;font-weight:800;line-height:1;padding:5px 10px;border-radius:999px;background:var(--surface-sunk);box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap;opacity:.8;transition:opacity .12s,transform .12s,background-color .12s,color .12s;will-change:opacity,transform}
 .sw-guide .g i{font-style:normal;font-size:14px;font-weight:900}
-.sw-guide .g.l{color:var(--c-skip)}.sw-guide .g.u{color:var(--c-hold)}.sw-guide .g.r{color:var(--c-order)}
+.sw-guide .g.l{color:var(--c-skip)}.sw-guide .g.u{color:var(--c-hold)}.sw-guide .g.d{color:var(--c-later)}.sw-guide .g.r{color:var(--c-order)}
 .sw-guide[data-dir] .g{opacity:.25}
-.sw-guide[data-dir="l"] .g.l,.sw-guide[data-dir="r"] .g.r,.sw-guide[data-dir="u"] .g.u{opacity:1;color:#fff;box-shadow:none;transform:scale(1.1)}
-.sw-guide[data-dir="l"] .g.l{background:#ff4d4d}.sw-guide[data-dir="r"] .g.r{background:#20c46a}.sw-guide[data-dir="u"] .g.u{background:#2f8fff}
+.sw-guide[data-dir="l"] .g.l,.sw-guide[data-dir="r"] .g.r,.sw-guide[data-dir="u"] .g.u,.sw-guide[data-dir="d"] .g.d{opacity:1;color:#fff;box-shadow:none;transform:scale(1.1)}
+.sw-guide[data-dir="l"] .g.l{background:#ff4d4d}.sw-guide[data-dir="r"] .g.r{background:#20c46a}.sw-guide[data-dir="u"] .g.u{background:#2f8fff}.sw-guide[data-dir="d"] .g.d{background:#8a94a6}
+@media (max-width:374px){.sw-guide .g{font-size:11.5px;padding:5px 8px}}
 /* 初回だけの説明（タップかスワイプで消える。ヘルプ「？」でいつでも） */
 .sw-help{position:absolute;inset:32px 10px 6px;z-index:30;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,9,20,.62);border-radius:22px;pointer-events:none}
 .sw-help .box{pointer-events:none;width:100%;max-width:320px;background:var(--surface);color:var(--ink);border-radius:18px;padding:16px 16px 14px;box-shadow:0 18px 40px -16px rgba(0,0,0,.6);text-align:center}
 .sw-help .box>b{display:block;font-family:var(--fs-display);font-size:17px;font-weight:900;margin-bottom:10px}
 .sw-help .row{display:flex;align-items:center;gap:12px;padding:8px 6px;border-radius:12px;background:var(--surface-sunk);margin-top:6px;font-size:14px;text-align:left;line-height:1.35}
 .sw-help .row .k{flex:none;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#fff}
-.sw-help .row .k.l{background:#ff4d4d}.sw-help .row .k.r{background:#20c46a}.sw-help .row .k.u{background:#2f8fff}
+.sw-help .row .k.l{background:#ff4d4d}.sw-help .row .k.r{background:#20c46a}.sw-help .row .k.u{background:#2f8fff}.sw-help .row .k.d{background:#8a94a6}
+.sw-help .row small{display:inline;font-size:12px;color:var(--ink-2);margin:0}
 .sw-help .row b{font-size:16px;font-weight:900}
 .sw-help small{display:block;font-size:12px;color:var(--ink-2);margin:12px 0 10px;line-height:1.5}
 .sw-help .btn{width:100%;pointer-events:auto}
@@ -329,7 +335,7 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
 .sw-zoom .swarr{background:rgba(255,255,255,.18);z-index:2}
 .qbadge{font-size:10px;color:var(--warning-ink);font-weight:800;white-space:nowrap}
 .sc .sub .who{color:var(--ink-2);font-weight:700}
-@media (max-height:640px){.swgrad .price b{font-size:26px}.sw-acts button b{width:46px;height:46px;font-size:20px}.sw-acts .undo b{width:40px;height:40px;font-size:20px}.sw-acts .like b,.sw-acts .nope b{width:54px;height:54px;font-size:26px}.sw-acts button span{font-size:12px}.sw-help .row{padding:6px}.sw-help .row .k{width:34px;height:34px;font-size:18px}}
+@media (max-height:640px){.swgrad .price b{font-size:26px}.sw-acts button b{width:46px;height:46px;font-size:20px}.sw-acts .undo b{width:40px;height:40px;font-size:20px}.sw-acts .like b,.sw-acts .nope b{width:54px;height:54px;font-size:26px}.sw-acts .later b{width:44px;height:44px;font-size:20px}.sw-acts button span{font-size:12px}.sw-help .row{padding:6px}.sw-help .row .k{width:34px;height:34px;font-size:18px}}
 </style>
 </head>
 <body>
@@ -348,7 +354,7 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
   <div class="updbar" id="updBar" hidden><span>新しいバージョンがあります</span><button class="btn pri" id="updGo">更新する</button></div>
   <div class="updbar netbar" id="netBar" hidden></div>
   <main>
-    <button type="button" class="sw-enter" id="swEnter" hidden><span><b>スワイプで仕分ける</b><small>写真を大きく見て 右＝発注／左＝見送り／上＝保留</small></span><span class="go">はじめる ›</span></button>
+    <button type="button" class="sw-enter" id="swEnter" hidden><span><b>スワイプで仕分ける</b><small>右＝発注／左＝見送り／上＝保留／下＝スキップ</small></span><span class="go">はじめる ›</span></button>
     <div class="src-sum" id="srcSum" hidden><div><div style="font-size:11px;opacity:.8">発注予定</div><b id="srcSumTxt">0件</b></div><button type="button" class="btn" id="srcSubmit">発注要求を出す</button></div>
     <div class="src-q"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" class="txt" id="srcQ" placeholder="商品名・品番・件名でさがす" autocomplete="off" enterkeyhint="search" aria-label="仕入れの商品をさがす"><button type="button" class="x" id="srcQx" aria-label="検索をクリア" hidden>×</button></div>
     <div class="src-hit" id="srcHit" hidden></div>
@@ -379,17 +385,18 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
     <button type="button" class="back" id="swBack" aria-label="一覧に戻る"><i>←</i>一覧に戻る</button>
     <div class="cnt" id="swCnt"></div>
     <button type="button" class="chip mini" id="swSort">新しい順</button>
-    <button type="button" class="chip mini" id="swHelpBtn" aria-label="使い方" title="使い方（左＝見送り／右＝発注／上＝保留）">？</button>
+    <button type="button" class="chip mini" id="swHelpBtn" aria-label="使い方" title="使い方（左＝見送り／右＝発注／上＝保留／下＝スキップ）">？</button>
   </div>
   <div class="sw-stage" id="swStage">
-    <div class="sw-guide" id="swGuide" hidden aria-hidden="true"><span class="g l"><i>←</i>見送り</span><span class="g u"><i>↑</i>保留</span><span class="g r">発注<i>→</i></span></div>
+    <div class="sw-guide" id="swGuide" hidden aria-hidden="true"><span class="g l"><i>←</i>見送り</span><span class="g u"><i>↑</i>保留</span><span class="g d"><i>↓</i>スキップ</span><span class="g r">発注<i>→</i></span></div>
     <div class="sw-help" id="swHelp" hidden role="dialog" aria-label="スワイプの使い方">
       <div class="box">
         <b>スワイプで仕分け</b>
         <div class="row"><span class="k l">←</span><span>左にスワイプ ＝ <b>見送り</b></span></div>
         <div class="row"><span class="k r">→</span><span>右にスワイプ ＝ <b>発注</b>（候補へ）</span></div>
         <div class="row"><span class="k u">↑</span><span>上にスワイプ ＝ <b>保留</b></span></div>
-        <small>下のボタン（✕ 見送り・★ 保留・♥ 発注）でも同じ。カードをタップで詳細、間違えたら ↺ 戻す。</small>
+        <div class="row"><span class="k d">↓</span><span>下にスワイプ ＝ <b>スキップ</b><br><small>今は判断しない（未判断のまま。この回の最後にまた出ます）</small></span></div>
+        <small>下のボタン（✕ 見送り・★ 保留・↓ スキップ・♥ 発注）でも同じ。カードをタップで詳細、間違えたら ↺ 戻す。</small>
         <button type="button" class="btn pri" id="swHelpOk">わかった</button>
       </div>
     </div>
@@ -399,6 +406,7 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
     <button type="button" class="undo" id="swUndo" disabled aria-label="戻す" title="直前の 1 枚を未判断に戻す"><b>↺</b><span>戻す</span></button>
     <button type="button" class="nope" data-dec="skip" aria-label="見送り（左スワイプと同じ）" title="見送り（左スワイプと同じ）"><b>✕</b><span>見送り</span></button>
     <button type="button" class="hold" data-dec="hold" aria-label="保留（上スワイプと同じ）" title="保留（上スワイプと同じ）"><b>★</b><span>保留</span></button>
+    <button type="button" class="later" data-dec="later" aria-label="スキップ（下スワイプと同じ）" title="スキップ：今は判断しないで次へ（未判断のまま。この回の最後にまた出ます・下スワイプと同じ）"><b>↓</b><span>スキップ</span></button>
     <button type="button" class="like" data-dec="order" aria-label="発注（右スワイプと同じ）" title="発注（候補へ・右スワイプと同じ）"><b>♥</b><span>発注</span></button>
   </div>
 </div>
@@ -441,7 +449,7 @@ const CFG = (window.CRANE_CONFIG||{});
 const API_URL = String(CFG.api||"").trim();
 const PIN_KEY = "shiire-pin", CACHE_KEY = "shiire-cache-v1";
 let PIN = ""; try{ PIN = localStorage.getItem(PIN_KEY)||""; }catch(e){}
-const APP_BUILD = "2026-12-03b";
+const APP_BUILD = "2026-12-07a";
 const API_TIMEOUT = num(CFG.timeout)||30000;
 const BOOT_TIMEOUT = num(CFG.shiireTimeout)||90000;      // sourcingBoot（商品一覧＋判断＋景品の在庫・払出）の時間切れ。待つ間は前回の内容で使える
 const PAGE = 20;                                          // 1 回に描くカードの数
@@ -1207,9 +1215,10 @@ function paintQ(){ $$(".qbadge").forEach(el=>{ el.textContent = Q.list.length ? 
 /* ===================== スワイプで仕分け（依頼⑳） =====================
    未判断の商品を 1 枚ずつ画面いっぱいに。右＝発注（候補へ）／左＝見送り／上＝保留。同じことをボタンでも。
    描くのは 見えているカード＋次の 2 枚 だけ。大きい画像（端末の幅×DPR に合う =wNNN）は次の 2 枚まで先読み。
-   判断は送信キュー（上）に乗せて次へ進む。元に戻す＝直前の 1 枚（未判断に戻す）。 */
-const SW = { on:false, sort:"date", deck:[], undo:[], drag:null, sheet:null, hi:{}, auto:false, lastTop:"", zoom:null, seq:0, dir:"", help:false, helpTap:false };
-const SW_SORT_KEY = "shiire-sw-sort", SW_VIEW_KEY = "shiire-view", SW_HELP_KEY = "shiire-sw-help-v1";
+   判断は送信キュー（上）に乗せて次へ進む。元に戻す＝直前の 1 枚（未判断に戻す）。
+   下＝スキップ（依頼㉒）：判断を保存しない。いまのカードをこの回の最後に回すだけ（SW.later＝スキップした順の key。「← 一覧に戻る」で消える＝次回は元の位置に出る）。↺ 戻す で取り消せる。 */
+const SW = { on:false, sort:"date", deck:[], undo:[], later:[], drag:null, sheet:null, hi:{}, auto:false, lastTop:"", zoom:null, seq:0, dir:"", help:false, helpTap:false };
+const SW_SORT_KEY = "shiire-sw-sort", SW_VIEW_KEY = "shiire-view", SW_HELP_KEY = "shiire-sw-help-v2";   // 説明は v2（下スワイプを足した。前の v1 を見た人にも 1 回だけ出す）
 try{ SW.sort = localStorage.getItem(SW_SORT_KEY)==="rank" ? "rank" : "date"; }catch(e){}
 /* 大きい画像（依頼㉑）：カードは =w2048（どの iPhone でも 幅×devicePixelRatio 以上。lh3 は元より大きくはしないので元が小さければ元のまま）、全画面は =s0（元の解像度そのまま。ピンチで拡大しても鮮明） */
 const HI_W = 2048;
@@ -1234,6 +1243,12 @@ function swDeck(){
   const items = S.items.filter(it=>srcState(it)==="todo");
   items.sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(b.key).localeCompare(String(a.key)));
   if (SW.sort==="rank") items.sort((a,b)=>(srcTooBig(a)?1:0)-(srcTooBig(b)?1:0) || srcRank(b).score-srcRank(a).score || String(b.date).localeCompare(String(a.date)));
+  if (SW.later.length){   // スキップした商品はこの回の最後（スキップした順）。もう未判断でないもの（ほかの人が判断）は外す
+    const set = new Set(SW.later), pos = new Map(SW.later.map((k,i)=>[k,i])), tail=[];
+    const head = items.filter(it=>{ if (!set.has(it.key)) return true; tail.push(it); return false; });
+    tail.sort((a,b)=>pos.get(a.key)-pos.get(b.key)); SW.later = tail.map(x=>x.key);
+    return head.concat(tail);
+  }
   return items;
 }
 function swOpen(){
@@ -1247,7 +1262,7 @@ function swOpen(){
 }
 function swClose(){
   if (!SW.on) return;
-  SW.on=false; document.body.classList.remove("sw-on"); $("#sw").hidden=true; swZoomClose(); swSheetClose(); swHelpHide(false);
+  SW.on=false; SW.later=[]; document.body.classList.remove("sw-on"); $("#sw").hidden=true; swZoomClose(); swSheetClose(); swHelpHide(false);   // スキップはこの回だけ（次回は元の位置）
   try{ localStorage.setItem(SW_VIEW_KEY, "list"); }catch(e){}
   $("#srcList").innerHTML=""; S.shown=0; S.cardHtml=null; renderList();   // 一覧は作り直す（スワイプで判断した分を反映）
 }
@@ -1301,7 +1316,7 @@ function swCardEl(it){
   if (it.caution) rows.push(`<span class="warn">⚠ ${esc(it.caution)}</span>`);
   if (it.check && /⚠|エラー/.test(it.check)) rows.push(`<span class="warn">${esc(it.check)}</span>`);
   if (big) rows.push(`<span class="warn">📏 一辺 ${big}cm（${SIZE_LIMIT_CM}cm 超）→ 見送り候補</span>`);
-  el.innerHTML = `<div class="swpic">${pic}${big?`<div class="swsize">📏 ${big}cm → 見送り候補</div>`:""}<div class="swtools"><button type="button" data-zoom="1" aria-label="写真を全画面で見る">🔍</button><button type="button" data-info="1" aria-label="詳細">ⓘ</button></div><div class="stamp like">♥ 発注</div><div class="stamp nope">✕ 見送り</div><div class="stamp hold">★ 保留</div></div>
+  el.innerHTML = `<div class="swpic">${pic}${big?`<div class="swsize">📏 ${big}cm → 見送り候補</div>`:""}<div class="swtools"><button type="button" data-zoom="1" aria-label="写真を全画面で見る">🔍</button><button type="button" data-info="1" aria-label="詳細">ⓘ</button></div><div class="stamp like">♥ 発注</div><div class="stamp nope">✕ 見送り</div><div class="stamp hold">★ 保留</div><div class="stamp later">↓ スキップ</div></div>
     <div class="swgrad">
       <div class="nm">${esc(it.name)}</div>
       <div class="sub">${jpDate(it.date)} 受信${it.code?`　品番 ${esc(it.code)}`:""}${it.maker?`　${esc(it.maker)}`:""}</div>
@@ -1358,14 +1373,14 @@ function swPaintCount(){
   const c=$("#swCnt");
   if (c && SW.on){
     const net = S.mode!=="cloud" ? "　📶 オフライン（判断は送信待ちにして、つながったら送ります）" : Q.list.length ? `　送信待ち ${Q.list.length}` : "";
-    c.innerHTML = `未判断 残り ${n} 件<small>${SW.sort==="rank"?"ランク順":"新しいメール順"}${net}</small>`;
+    c.innerHTML = `未判断 残り ${n} 件<small>${SW.sort==="rank"?"ランク順":"新しいメール順"}${SW.later.length?`　スキップ ${SW.later.length}`:""}${net}</small>`;
   }
   const en=$("#swEnter"); if (en){ en.hidden = !S.items.length; en.querySelector("b").textContent = n ? `未判断 ${n} 件をスワイプで仕分ける` : "スワイプで仕分ける（未判断 0 件）"; }
 }
 function swPaintUndo(){
   const b=$("#swUndo"); if (!b) return;
   const u = SW.undo[SW.undo.length-1];
-  b.disabled = !u; b.title = u ? `↺ ${u.name}（${SRC_LABEL[u.decision]||u.decision}）を未判断に戻す` : "直前の 1 枚を未判断に戻す";
+  b.disabled = !u; b.title = !u ? "直前の 1 枚を未判断に戻す" : u.decision==="later" ? `↺ ${u.name}（スキップ）を取り消して戻す` : `↺ ${u.name}（${SRC_LABEL[u.decision]||u.decision}）を未判断に戻す`;
 }
 /* 案内行（← 見送り／↑ 保留／発注 →）：ドラッグ中は引いている方向だけ濃く。向きが変わったときだけ属性を書く（1 フレームの仕事を増やさない） */
 function swGuide(dir){
@@ -1373,7 +1388,7 @@ function swGuide(dir){
   const g=$("#swGuide"); if (!g) return;
   if (dir) g.dataset.dir=dir; else delete g.dataset.dir;
 }
-const swDir = (dx, dy) => { if (Math.hypot(dx,dy)<8) return ""; const up = dy<0 && Math.abs(dx) < Math.abs(dy); return up ? "u" : dx>0 ? "r" : "l"; };
+const swDir = (dx, dy) => { if (Math.hypot(dx,dy)<8) return ""; const vert = Math.abs(dx) < Math.abs(dy); return vert ? (dy<0 ? "u" : "d") : dx>0 ? "r" : "l"; };   // 縦（|dy|>|dx|）は上＝保留／下＝スキップ、横は右＝発注／左＝見送り
 /* 初回だけの説明。タップかスワイプで消える（2 回目以降は出さない）。ヘルプ「？」でいつでも */
 const swHelpSeen = () => { try{ return localStorage.getItem(SW_HELP_KEY)==="1"; }catch(e){ return true; } };
 function swHelpShow(){ const h=$("#swHelp"); if (!h) return; SW.help=true; SW.helpTap=false; h.hidden=false; }
@@ -1384,16 +1399,18 @@ function swHelpHide(remember){
 }
 function swStamp(card, dx, dy){
   const th = swTh();
-  const like=card.querySelector(".stamp.like"), nope=card.querySelector(".stamp.nope"), hold=card.querySelector(".stamp.hold");
+  const like=card.querySelector(".stamp.like"), nope=card.querySelector(".stamp.nope"), hold=card.querySelector(".stamp.hold"), later=card.querySelector(".stamp.later");
   if (!like) return;
-  const up = dy<0 && Math.abs(dx) < Math.abs(dy);
-  like.style.opacity = (!up && dx>0) ? String(Math.min(1, dx/th)) : "0";
-  nope.style.opacity = (!up && dx<0) ? String(Math.min(1, -dx/th)) : "0";
+  const vert = Math.abs(dx) < Math.abs(dy), up = vert && dy<0, down = vert && dy>0;
+  like.style.opacity = (!vert && dx>0) ? String(Math.min(1, dx/th)) : "0";
+  nope.style.opacity = (!vert && dx<0) ? String(Math.min(1, -dx/th)) : "0";
   hold.style.opacity = up ? String(Math.min(1, -dy/th)) : "0";
+  if (later) later.style.opacity = down ? String(Math.min(1, dy/th)) : "0";
 }
 const swTh = () => Math.min(120, (window.innerWidth||390)*0.3);
 /* 判断：カードを飛ばして、送信キューに乗せ、次のカードへ。発注は 1 ケース・機械タイプの見込みで入れて、小さなシートで直せる */
 function swDecide(dec, flyX, flyY){
+  if (dec==="later") return swLater(flyX, flyY);   // スキップは判断ではない（保存しない）
   const it = SW.deck[0]; if (!it) return;
   const card = $(`#swStage .swc[data-key="${CSS.escape(it.key)}"]`);
   if (S.local[it.key] && S.local[it.key].pending && Q.inflight && Q.inflight.key===it.key){ /* 送信中でも新しい判断は後に並ぶので問題なし */ }
@@ -1405,7 +1422,7 @@ function swDecide(dec, flyX, flyY){
   }
   swSheetClose();
   SW.undo.push({key:it.key, name:it.name, decision:dec, prevDoc: prev ? Object.assign({}, prev) : null}); if (SW.undo.length>30) SW.undo.shift();
-  SW.deck.shift();
+  SW.deck.shift(); if (SW.later.length) SW.later = SW.later.filter(k=>k!==it.key);   // スキップしていた商品を判断したら、スキップの数から外す
   qPush(op);
   if (card){
     card.classList.remove("top","back"); card.classList.add("fly"); card.style.zIndex="20";
@@ -1420,11 +1437,37 @@ function swDecide(dec, flyX, flyY){
   if (dec==="order") swSheetOpen(it, op);
   else toast(dec==="skip" ? "✕ 見送り" : "★ 保留", 900);
 }
+/* 下スワイプ＝スキップ（依頼㉒）：判断を保存しない（見送り・保留・発注のどれにもならず未判断のまま）。カードを下に抜いて、この回の最後に回す。↺ 戻す で取り消せる */
+function swLater(flyX, flyY){
+  const it = SW.deck[0]; if (!it) return;
+  const card = $(`#swStage .swc[data-key="${CSS.escape(it.key)}"]`);
+  swSheetClose();
+  SW.undo.push({key:it.key, name:it.name, decision:"later"}); if (SW.undo.length>30) SW.undo.shift();
+  SW.later = SW.later.filter(k=>k!==it.key); SW.later.push(it.key);
+  SW.deck.shift(); SW.deck.push(it);
+  if (card){
+    card.classList.remove("top","back"); card.classList.add("fly"); card.style.zIndex="20";
+    const H=window.innerHeight||800, fx = Math.max(-80, Math.min(80, (flyX||0)*0.3));
+    swStamp(card, 0, 999);
+    card.style.transform = `translate(${fx}px,${H*1.1}px) rotate(${fx/8}deg)`; card.style.opacity="0.6";
+    setTimeout(()=>card.remove(), 330);
+  }
+  swRender(false);
+  toast(SW.deck.length>1 ? "↓ スキップ（未判断のまま。この回の最後にまた出ます）" : "↓ スキップ（ほかに未判断がありません。この 1 件だけです）", 1400);
+}
 function swUndo(){
   const u = SW.undo.pop(); if (!u) return;
   swSheetClose();
   const it = S.items.find(x=>x.key===u.key);
   if (!it){ swPaintUndo(); return; }
+  if (u.decision==="later"){   // スキップの取り消し：サーバーには何も送らない（判断していないので）。ほかの人が判断済みなら戻せない
+    SW.later = SW.later.filter(k=>k!==u.key);
+    if (srcState(it)!=="todo"){ const d=srcDecision(u.key); swRender(false); toast(`「${u.name.slice(0,14)}」は ${d&&d.by?d.by+" さんが ":""}${d?(SRC_LABEL[d.decision]||d.decision):"ほかで判断"} にしたので戻せません`, 2600); return; }
+    SW.deck = SW.deck.filter(x=>x.key!==u.key); SW.deck.unshift(it);
+    swRender(false);
+    toast(`「${u.name.slice(0,16)}」のスキップを取り消しました`, 1600);
+    return;
+  }
   qPush({key:u.key, decision:"", prevNone:true});   // 直前の判断を取り消す（未判断に戻す）。未送信ならそのまま消えて何も送らない
   SW.deck = SW.deck.filter(x=>x.key!==u.key); SW.deck.unshift(it);
   swRender(false);
@@ -1498,8 +1541,9 @@ function swPointerUp(e){
     return;
   }
   SW.helpTap=false;
-  const th=swTh(), up = d.dy<-th && Math.abs(d.dx)<th*0.8, fast = Math.abs(d.vx)>0.65 && Math.abs(d.dx)>40;
+  const th=swTh(), vert = Math.abs(d.dx)<th*0.8, up = d.dy<-th && vert, down = d.dy>th && vert, fast = Math.abs(d.vx)>0.65 && Math.abs(d.dx)>40;
   if (up) return swDecide("hold", d.dx, d.dy);
+  if (down) return swLater(d.dx, d.dy);   // 下＝スキップ（縦に th 超・横ずれ th×0.8 未満。詳細の中のスクロールは pointerdown で除外済み、詳細はタップ／ⓘ のまま）
   if (d.dx>th || (fast && d.dx>0)) return swDecide("order", d.dx, d.dy);
   if (d.dx<-th || (fast && d.dx<0)) return swDecide("skip", d.dx, d.dy);
   d.card.classList.add("back"); d.card.style.transform=""; swStamp(d.card, 0, 0); swGuide("");
@@ -1609,7 +1653,7 @@ function swWire(){
     if (SW.zoom){ if (e.key==="Escape") swZoomClose(); return; }
     if (e.key==="?" ){ if (SW.help) swHelpHide(true); else swHelpShow(); return; }
     if (SW.help && e.key==="Escape"){ swHelpHide(true); return; }
-    if (e.key==="ArrowRight") swDecide("order"); else if (e.key==="ArrowLeft") swDecide("skip"); else if (e.key==="ArrowUp") swDecide("hold"); else if (e.key==="z" || e.key==="Backspace") swUndo(); else if (e.key==="Escape") swClose();
+    if (e.key==="ArrowRight") swDecide("order"); else if (e.key==="ArrowLeft") swDecide("skip"); else if (e.key==="ArrowUp") swDecide("hold"); else if (e.key==="ArrowDown") swLater(); else if (e.key==="z" || e.key==="Backspace") swUndo(); else if (e.key==="Escape") swClose();
   });
   window.addEventListener("online", ()=>{ if (Q.list.length){ Q.fails=0; qSchedule(500); } });
   SW.auto = /[?&]swipe\b/.test(location.search) || (()=>{ try{ return localStorage.getItem(SW_VIEW_KEY)==="swipe"; }catch(e){ return false; } })();
@@ -1706,7 +1750,7 @@ else {
   bootStep("監視", ()=>startPolling());
   sync(true).catch(e=>{ bootLog("⚠ sync", String(e && e.message || e)); });
 }
-if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) || BOOT.on) window.__dbg = { S, NET, BOOT, SW, Q, srcRank, srcReorderInfo, srcState, srcDecision, aggAll, computeView, appendPage, renderList, refreshCard, srcItemForPrize, sync, api, swOpen, swClose, swDecide, swUndo, qRun, swHelpShow, swHelpHide };
+if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) || BOOT.on) window.__dbg = { S, NET, BOOT, SW, Q, srcRank, srcReorderInfo, srcState, srcDecision, aggAll, computeView, appendPage, renderList, refreshCard, srcItemForPrize, sync, api, swOpen, swClose, swDecide, swLater, swUndo, qRun, swHelpShow, swHelpHide };
 })();
 </script>
 </body>
