@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-06b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-07a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -1091,6 +1091,51 @@ function maintenanceOnce_() {
   if (pr.getProperty("eh20261120_1At") && !pr.getProperty("eh20261120_1TzFixAt")) {   // 2026-11-27：上の初回実行が書いた発注履歴の日時（タイムゾーンずれ）を直す
     try { var m13 = fixManualSentHistoryTz_(); pr.setProperty("eh20261120_1TzFixAt", nowIso() + " " + String(m13).slice(0, 200)); } catch (e) { Logger.log("fixManualSentHistoryTz: " + e); }
   }
+  if (!pr.getProperty("takeshita1130FixAt")) {       // 2026-12-07（依頼㉓）：竹下 BOX 11/30 の 3,600 円は「集金（11/25）後の箱の合計」だった → 今回分 1,100 円に直し、あとの記録の累計を付け替える
+    try { var m14 = fixTakeshita1130_(); pr.setProperty("takeshita1130FixAt", nowIso() + " " + String(m14).slice(0, 400)); } catch (e) { Logger.log("fixTakeshita1130: " + e); pr.setProperty("takeshita1130FixErr", nowIso() + " " + String(e).slice(0, 300)); }
+  }
+}
+/* 2026-12-07（依頼㉓）：博多竹下2丁目店 BOX（カリーノ4）11/30 10:54（柳瀬さん、mx2m7iaqrr8rv）。
+   11/25 11:51 に集金（石原さん。BOX の累計 29,500）。11/30 に柳瀬さんが入れた 3,600 円は「集金してからの箱の合計」で、11/26 の 700 ＋ 11/28 の 1,800 ＝ 2,500 円を含んでいた。
+   機械の累計として扱われ、前回 32,300 より小さいのでリセット扱い → 今回分 3,600 円（36 回。カウンターの差は 8864→8875 の 11 回）。
+   12/7 時点で箱に実際に入っているお金は 9,800 円、アプリの「箱の合計（集金してから）」の基準は 12,300 円で 2,500 円ずれていた（菊地さん確認）。
+   直し方（一度だけ。ScriptProperties takeshita1130FixAt、失敗時 takeshita1130FixErr）：
+   記録の入れ方を「箱の合計（集金してから）」（salesMode:"since"、inSince.sBox 3,600、sinceDate 2026-11-25）に直して applySalesDelta で計算し直す
+   → 今回分 ＝ 3,600 − 2,500 ＝ 1,100 円、累計 ＝ 32,300 ＋ 1,100 ＝ 33,400。あとの count の記録（12/01〜）は今回分そのまま・累計だけ付け替え（recomputeLater_。依頼⑲と同じ）。
+   巡回ログ・部屋別ログ・景品実績の行は rematerialize／recomputeLater_ が作り直す。11 月の竹下の売上は 2,500 円減る。何度走っても同じ結果（直し済みなら何もしない） */
+var TAKESHITA_1130 = {
+  id: "mx2m7iaqrr8rv", store: "博多竹下2丁目店", machine: "BOX（カリーノ4）", week: "2026-11-30", inBox: 3600, sinceDate: "2026-11-25", expect: 1100,
+  memo: "11/30 は集金（11/25）のあとの箱の合計 3,600 円を機械の累計として入力していたため、入れ方を「箱の合計（集金してから）」に直し、今回分を 1,100 円（＝3,600 − 11/26 700 − 11/28 1,800。カウンターの差 11 回と一致）に修正（2026-12-07 菊地さん確認・自動修正）"
+};
+function fixTakeshita1130_() {
+  var T = TAKESHITA_1130, docs = readAllDocs(), sh = dbSheet(), now = nowIso(), who = "自動修正";
+  var X = docs.weekly.filter(function (r) { return r.id === T.id; })[0];
+  if (!X) return "対象の記録 " + T.id + " が無いので何もしない";
+  if (X.salesMode === "since" && num((X.inSince || {}).sBox) === T.inBox) return "直し済み（" + T.id + " 今回分 " + yen(X.sBox) + " 円・累計 " + yen(cumOf(X).sBox) + " 円）";
+  if (X.store !== T.store || X.machine !== T.machine || X.week !== T.week || X.salesMode || num(X.sBox) !== T.inBox) {
+    return "想定と違う状態（" + X.store + " " + X.machine + " " + X.week + " salesMode=" + (X.salesMode || "") + " sBox=" + X.sBox + "）なので何もしない";
+  }
+  var monthTotal = function (m) { return docs.weekly.filter(function (r) { return r.store === T.store && String(r.week || "").indexOf(m) === 0; }).reduce(function (a, r) { return a + num(r.sales); }, 0); };
+  var sinceTotal = function () { return docs.weekly.filter(function (r) { return r.store === T.store && r.machine === T.machine && String(r.week || "") > T.sinceDate; }).reduce(function (a, r) { return a + num(r.sBox); }, 0); };
+  var before = { s1130: num(X.sBox), nov: monthTotal("2026-11"), dec: monthTotal("2026-12"), since: sinceTotal() };
+  // 計算し直し（書き込む前に期待どおりか確かめる。違えば何も書かない）
+  var Xn = Object.assign({}, X, { salesMode: "since", inSince: { sAB: "", sCD: "", sBox: T.inBox }, sinceDate: T.sinceDate,
+    memo: [X.memo, T.memo].filter(Boolean).join(" ｜ "), editedAt: now, editedBy: who });
+  var trial = docs.weekly.map(function (r) { return r.id === X.id ? Xn : r; });
+  applySalesDelta(Xn, trial); rewriteAutoMoney(Xn);
+  if (num(Xn.sBox) !== T.expect) return "計算し直すと今回分が " + yen(Xn.sBox) + " 円になる（期待 " + yen(T.expect) + " 円）ので何も書かない。前の記録が変わっていないか確認";
+  var row = findDbRow("weekly", X.id); if (!row) throw new Error("_app_db に " + X.id + " の行が無い");
+  docs.weekly = trial;
+  sh.getRange(row, 4, 1, 3).setValues([[now, who, JSON.stringify(stripId(Xn))]]);
+  rematerialize(Xn, docs);                                                       // 巡回ログ・部屋別ログ・景品実績の行を作り直す
+  var later = recomputeLater_(T.store, T.machine, Xn.createdAt, Xn.id, docs);   // あとの訪問：今回分そのまま、累計だけ付け替え
+  markMetricsDirty_();
+  var after = { nov: monthTotal("2026-11"), dec: monthTotal("2026-12"), since: sinceTotal() };
+  var msg = "竹下 BOX 11/30：今回分 " + yen(before.s1130) + " → " + yen(Xn.sBox) + " 円（累計 " + yen(cumOf(Xn).sBox) + "）。"
+    + "集金（" + T.sinceDate + "）後の記録の合計 " + yen(before.since) + " → " + yen(after.since) + " 円。"
+    + "竹下の売上 11 月 " + yen(before.nov) + " → " + yen(after.nov) + " 円、12 月 " + yen(before.dec) + " → " + yen(after.dec) + " 円。"
+    + "あとの記録 " + later.length + " 件の累計を付け替え（" + later.map(function (r) { return (r.week || "") + " " + yen(r.sBox) + "→累計 " + yen(cumOf(r).sBox); }).join("、") + "）";
+  Logger.log(msg); return msg;
 }
 /* アプリ外で発注した追加仕入れを、アプリの景品登録と同じ形で入れる（2026-11-12 菊地さん：アンパンマン 72 個・単価 545）。
    クラウド側からスプシに直接書けず、PIN を使った API 呼び出しもしないので、push だけで一度だけ走るここに入れる。

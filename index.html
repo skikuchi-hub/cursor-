@@ -2231,6 +2231,17 @@ function sinceBase(f){                                         // 集金のあ�
   const d = (R && R.sinceDate) || "";
   return Store.data.weekly.filter(r => r.store===F.store && r.machine===F.machine && beforeEdit(r) && (!d || String(r.week||"") > d)).reduce((a,r)=>a+num(r[f]),0);
 }
+/* 「機械の累計」で入れた値が前回より小さい（リセット扱い）とき、それが実は「集金してからの箱の合計」ではないかを見る（2026-12-07 依頼㉓）。
+   竹下 11/30：柳瀬さんが集金（11/25）後の箱の合計 3,600 円を累計欄に入れ、リセット扱いで今日の分が 3,600 円（本当は 3,600 − 11/26 700 − 11/28 1,800 ＝ 1,100 円）になった。
+   最後の集金日（defaultSinceDate）のあとに記録した今回分の合計 base が 1 円以上あり、入力がそれ以上なら「箱の合計の可能性あり」→ {date, base, delta（箱の合計とみたときの今日の分）}。それ以外は null */
+function boxTotalHint(f){
+  if (!R || R.noSales || salesMode()!=="cum" || !entered(f) || !F.store || !F.machine) return null;
+  const d = salesDelta(f); if (!d.reset) return null;
+  const date = defaultSinceDate(); if (!date) return null;
+  const base = Store.data.weekly.filter(r => r.store===F.store && r.machine===F.machine && beforeEdit(r) && String(r.week||"") > date).reduce((a,r)=>a+num(r[f]),0);
+  const raw = num(R[f]); if (!(base>0) || raw < base) return null;
+  return {date, base, delta: raw-base};
+}
 function defaultSinceDate(){                                   // 最後の集金日の初期値：アプリの集金記録と、前回の記録に残した集金日の新しいほう
   const lc = F.store ? lastCollect(F.store) : null, pr = prevSalesRec();
   const a = lc && lc.date ? String(lc.date).slice(0,10) : "", b = pr && pr.salesMode==="since" && pr.sinceDate ? String(pr.sinceDate).slice(0,10) : "";
@@ -3098,7 +3109,8 @@ function updateDerived(){
     if (d.blank) { el.textContent = `未入力：前回の累計 ${yen(d.prev)}円 のまま（今回分 0円）で記録されます。機械の累計を見たなら入れる`; return; }
     if (!(d.cur>0)) { el.textContent = d.has ? `前回までの累計 ${yen(d.prev)}円` : ""; return; }
     el.textContent = !d.has ? `今月初回：今回分 ${yen(d.delta)}円＝${Math.round(d.delta/PLAY_PRICE)}プレイ`
-      : d.reset ? `前回累計 ${yen(d.prev)}円より小さいので、${yen(d.delta)}円を今回分として記録`
+      : d.reset ? (()=>{ const h=boxTotalHint(f); return h ? `前回累計 ${yen(d.prev)}円より小さいので、${yen(d.delta)}円を今回分として記録。${jpDate(h.date)} の集金のあとの記録 ${yen(h.base)}円 ＋ 今日 ${yen(h.delta)}円 ＝ ${yen(num(R[f]))}円 なら、入れ方を「箱の合計」に`
+        : `前回累計 ${yen(d.prev)}円より小さいので、${yen(d.delta)}円を今回分として記録`; })()
       : d.delta===0 ? `前回累計 ${yen(d.prev)}円と同じ → 今回分 0円（売上が動いていなければこのまま保存できます）`
       : `前回累計 ${yen(d.prev)}円 → 今回分 ${yen(d.delta)}円＝${Math.round(d.delta/PLAY_PRICE)}プレイ`;
   });
@@ -3774,7 +3786,9 @@ function validateVisit(){
       if (d.mode==="since" && d.reset && mine && !(R && R.noSales)) ask.push(`${FN[f]}：箱の合計 ${yen(num(R[f]))}円 が、集金のあとに記録した分 ${yen(d.base)}円 より少ないので「集金のあと」とみなし、${yen(d.delta)}円 をまるごと今日の分にします。集金していなければ、最後の集金日か金額を確かめてください`);
       return;
     }
-    if (d.reset) ask.push(`${FN[f]} の累計 ${yen(d.cur)}円 が前回 ${yen(d.prev)}円 より少ない。機械がリセットされていなければ、累計ではなく今回分を入れていませんか？（数えたお金なら「数えたお金で入れる」に戻す）`);
+    if (d.reset){ const h = mine ? boxTotalHint(f) : null;
+      if (h) ask.push(`${FN[f]}：累計 ${yen(d.cur)}円 が前回 ${yen(d.prev)}円 より少ないのでリセット扱い（今日の分 ${yen(d.delta)}円）になります。${jpDate(h.date)} の集金のあとに記録した分は ${yen(h.base)}円 です。集金してからの箱の合計を入れていませんか？ そうなら売上の入れ方を「箱の合計」に切り替えてください（今日の分は ${yen(h.delta)}円 になります）`);
+      else ask.push(`${FN[f]} の累計 ${yen(d.cur)}円 が前回 ${yen(d.prev)}円 より少ない。機械がリセットされていなければ、累計ではなく今回分を入れていませんか？（数えたお金なら「数えたお金で入れる」に戻す）`); }
     else if (d.has && !d.blank && d.cur>0 && d.cur===d.prev && !(R && R.noSales)) ask.push(`${FN[f]} の累計 ${yen(d.cur)}円 が前回と同じです。売上が動いていなければ 今回分 0円 で OK`);
     else if (d.blank && !(R && R.noSales) && mine) ask.push(`${FN[f]} の累計が空です。前回の ${yen(d.prev)}円 のまま（今回分 0円）として記録します。機械の累計を見たなら入れてください`); });
   // 同じ日に同じ機械の記録（新規保存のときは saveLog で「前の記録を直す／2 回目／やめる」を先に選ぶ）
@@ -3885,6 +3899,27 @@ async function saveLog(){
       if (pick==="replace"){
         EDIT = {id:d.id, createdAt:d.createdAt||""};     // ✎ 編集と同じ状態にして、もう一度保存の流れへ（前回＝置き換える記録より前の訪問になるので、差分も部屋の残りも合う）
         renderEditBar(); updateDerived();
+        return saveLog();
+      }
+    }
+  }
+  // 2026-12-07 依頼㉓：機械の累計で入れた値がリセット扱いで、集金後の記録の合計と合うなら「箱の合計を入れたのでは？」と聞き、1 タップで箱の合計に切り替えて保存できるようにする（入れた数字はそのまま）
+  if (salesMode()==="cum"){
+    const hs = (R.type==="box" ? ["sBox"] : ["sAB","sCD"]).map(f=>({f, h:boxTotalHint(f), d:salesDelta(f)})).filter(x=>x.h);
+    if (hs.length){
+      const h0 = hs[0].h;
+      const html = `<div class="cf-h">${esc(F.store)}　<span>${esc(F.machine)}</span></div><div class="cf-sub">${jpDate(F.week)}　機械の累計として入れた金額が、前回より小さくなっています</div>
+        <table class="cf-t">${hs.map(x=>`<tr><td class="k">${FN[x.f]}</td><td>入れた額 ${yen(num(R[x.f]))}円（前回の累計 ${yen(x.d.prev)}円）</td><td>${jpDate(x.h.date)} の集金のあとの記録 ${yen(x.h.base)}円 ＋ 今日 <b>${yen(x.h.delta)}円</b></td></tr>`).join("")}</table>
+        <div class="cf-warn"><div>⚠ 集金してからの箱の合計を入れていませんか？ 箱の合計なら今日の分は ${hs.map(x=>`${FN[x.f]} ${yen(x.h.delta)}円`).join("・")} です。機械の累計のまま保存すると、リセット扱いで ${hs.map(x=>`${FN[x.f]} ${yen(x.d.delta)}円`).join("・")} がまるごと今日の分になります</div></div>`;
+      const pick = await chooseSheet(html, [
+        {key:"since", label:`箱の合計として保存する（今日の分 ${hs.map(x=>yen(x.h.delta)+"円").join("・")}）`, primary:true},
+        {key:"cum", label:`機械の累計のまま保存する（機械がリセットされた・今日の分 ${hs.map(x=>yen(x.d.delta)+"円").join("・")}）`}
+      ], {title:"箱の合計を入れていませんか？", cancel:"戻って直す"});
+      if (!pick) return;
+      if (pick==="since"){
+        R.salesMode = "since"; R.sinceDate = h0.date; rememberSalesMode("since");       // 入れた数字はそのまま（箱の合計として扱う）
+        applySalesMode(); saveDraft(); updateDerived();
+        toast(`箱の合計（${jpDate(h0.date)} の集金から）として計算します`);
         return saveLog();
       }
     }
