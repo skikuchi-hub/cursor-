@@ -315,7 +315,7 @@ form.cardio .acts .add,form.cardio .acts .go{padding:16px 6px}
 .ml .ph{grid-column:1/3;display:flex;gap:6px}
 .ml .ph img{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--field)}
 .ml .it button{border:0;background:var(--field);border-radius:10px;padding:8px 10px;font:inherit;font-size:12.5px;color:var(--muted);cursor:pointer}
-.cg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.cg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;text-align:center}
 .cg div{background:var(--field);border-radius:12px;padding:8px 4px}
 .cg span{display:block;font-size:12px;color:var(--muted)}
 .cg b{font-size:20px}
@@ -1485,7 +1485,8 @@ function renderCut(){
   let h='<div class="cg">'+
    '<div><span>体重</span><b>'+fmt(last.w)+'</b><small>目標 '+fmt(planW)+'kg</small></div>'+
    '<div><span>体脂肪率</span><b>'+(lb?fmt(lb.bf)+'%':'-')+'</b><small>目標 '+PLAN.bfT+'%</small></div>'+
-   '<div><span>筋肉量</span><b>'+(lm?fmt(lm.mu)+'kg':'-')+'</b><small>維持 '+PLAN.muMin+'kg以上</small></div></div>'+
+   '<div><span>筋肉量</span><b>'+(lm?fmt(lm.mu)+'kg':'-')+'</b><small>維持 '+PLAN.muMin+'kg以上</small></div>'+
+   '<div><span>除脂肪体重(LBM)</span><b>'+(lb&&lb.bf!=null?fmt(Math.round(lb.w*(100-lb.bf))/100)+'kg':'-')+'</b><small>体重−体脂肪の計算値</small></div></div>'+
    '<div class="cb"><span>体脂肪率 '+fmt(PLAN.bf0)+'% → '+PLAN.bfT+'%</span><b>'+Math.round(prog*100)+'%</b></div>'+
    '<div class="track"><i style="width:'+Math.round(prog*100)+'%"></i></div>';
   if(lm&&lm.mu<PLAN.muMin)h+='<div class="alert">筋肉量が'+fmt(lm.mu)+'kgです。基準'+PLAN.muMin+'kgを下回りました。摂取カロリーを+150kcalして、筋トレ3回を死守してください。</div>';
@@ -1555,7 +1556,7 @@ function renderCut(){
   const wLeft=Math.max(0,3-sess);
   $('gnx').innerHTML='今日の食事: <b>'+comma(Math.round(dayTot(isoD(td)).k))+'/'+comma(PLAN.kcal)+'kcal</b> P<b>'+Math.round(dayTot(isoD(td)).p)+'/'+PLAN.prot+'g</b><br>次のチェック <b>'+mdd(nm.d)+'</b> InBody 体脂肪率 <b>'+fmt(nm.bf)+'%</b>以下(あと'+dl+'日)<br>今週の残り: '+(wLeft?'トレ<b>あと'+wLeft+'回</b>':'トレ達成')+' / 食事<b>あと'+Math.max(0,5-pD)+'日</b> / 歩数<b>あと'+Math.max(0,5-wk.st)+'日</b>';
   $('blist').innerHTML=L.slice().reverse().slice(0,10).map(l=>'<div class="ur"><b>'+md(l.d)+'  '+fmt(l.w)+'kg</b><span>'+
-    [l.bf!=null?'体脂肪率'+fmt(l.bf)+'%':'',l.mu!=null?'筋肉量'+fmt(l.mu)+'kg':'',l.ws!=null?'ウエスト'+fmt(l.ws)+'cm':''].filter(Boolean).join(' / ')+'</span><button data-del="'+l.d+'">削除</button></div>').join('');
+    [l.bf!=null?'体脂肪率'+fmt(l.bf)+'%':'',l.bf!=null?'LBM'+fmt(Math.round(l.w*(100-l.bf))/100)+'kg':'',l.mu!=null?'筋肉量'+fmt(l.mu)+'kg':'',l.ws!=null?'ウエスト'+fmt(l.ws)+'cm':''].filter(Boolean).join(' / ')+'</span><button data-del="'+l.d+'">削除</button></div>').join('');
 }
 $('cut').onclick=e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
@@ -1962,7 +1963,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261207040738';
+const BUILD='20261207145046';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
