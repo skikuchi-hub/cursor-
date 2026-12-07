@@ -312,7 +312,11 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
 .sw-help .btn{width:100%;pointer-events:auto}
 .sw-done{position:absolute;inset:32px 10px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--ink-2);font-size:14px;line-height:1.7;background:var(--surface);border:1px dashed var(--line-2);border-radius:20px;padding:20px}
 .sw-done b{font-size:40px;display:block;margin-bottom:6px}
-.sw-done .btn{flex:none;min-width:200px;margin-top:8px}
+.sw-done .btn{flex:none;min-width:220px;max-width:100%;margin-top:8px}
+.sw-done .btn small{display:block;font-size:11px;font-weight:600;opacity:.8;margin-top:1px}
+.sw-done .sub{display:block;font-size:12px;color:var(--ink-3);margin-bottom:4px}
+@keyframes sw-pulse{0%,100%{box-shadow:0 0 0 0 rgba(212,160,23,0)}50%{box-shadow:0 0 0 6px rgba(212,160,23,.55)}}
+#srcSubmit.pulse{animation:sw-pulse .8s ease-in-out 2}
 /* 発注のあとの小さなシート（ケース数・機械タイプを 1 タップ。閉じなくても次のスワイプで消える） */
 .sw-sheet{position:absolute;left:10px;right:10px;bottom:calc(108px + env(safe-area-inset-bottom,0px));z-index:5;background:var(--surface);border:1.5px solid var(--gold);border-radius:16px;padding:10px 12px 11px;box-shadow:0 -8px 30px -12px rgba(0,0,0,.4);transform:translateY(110%);transition:transform .25s}
 .sw-sheet.on{transform:none}
@@ -424,6 +428,7 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
    - 画像は 縮小版（=w480）＋ loading="lazy"（見えるまで読まない）＋ 高さ固定（読み込みで行がずれない）。
    - 通信は本体の依頼⑪⑭⑮の作り（時間切れ＋abort が効かなくても ms+3 秒で必ず失敗／自動再接続／前回の内容で先に描く／?debug=1 の起動ログ）。
    - 2026-12-03 依頼⑳：「スワイプで仕分け」（未判断を 1 枚ずつ画面いっぱいに。右＝発注／左＝見送り／上＝保留。判断は送信キューで裏送り・再送、元に戻す、ほかの人の判断は飛ばす）
+   - 2026-12-07 依頼㉔：開いた直後の画面はスワイプ仕分け（PIN のあとも、ホーム画面のアイコンからも）。キャッシュがあれば即座に前回の未判断カード、裏で最新を取り直す。?reorder=（おかわり）／?list／?debug=1 のときだけ一覧で開く。
    localStorage のキーは本体と別（shiire-*）。 */
 const $  = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -449,7 +454,7 @@ const CFG = (window.CRANE_CONFIG||{});
 const API_URL = String(CFG.api||"").trim();
 const PIN_KEY = "shiire-pin", CACHE_KEY = "shiire-cache-v1";
 let PIN = ""; try{ PIN = localStorage.getItem(PIN_KEY)||""; }catch(e){}
-const APP_BUILD = "2026-12-07a";
+const APP_BUILD = "2026-12-07b";
 const API_TIMEOUT = num(CFG.timeout)||30000;
 const BOOT_TIMEOUT = num(CFG.shiireTimeout)||90000;      // sourcingBoot（商品一覧＋判断＋景品の在庫・払出）の時間切れ。待つ間は前回の内容で使える
 const PAGE = 20;                                          // 1 回に描くカードの数
@@ -519,7 +524,8 @@ const errMsg = e => e && e.code==="unauthorized" ? "PINが無効になってい�
 const S = {
   me:null, items:[], requests:[], history:[], limit:300000, decisions:[], prizes:[], at:0, error:"", statsMissing:false,
   mode:"offline", loading:false, syncing:false, syncAt:0, syncSeq:0, syncAc:null, pollT:null, dogT:null, listening:false, cacheT:null,
-  filter:"todo", q:"", open:{}, fix:{}, sel:{}, local:{}, busy:false,
+  filter:(()=>{ try{ const f=localStorage.getItem("shiire-list-filter"); return /^(todo|check|order|hold|skip|requested|drafted|done|received|cancelled)$/.test(f||"") ? f : "todo"; }catch(e){ return "todo"; } })(),   // 一覧で最後に開いていたタブ（依頼㉔。「← 一覧に戻る」でそのタブに戻す）
+  q:"", open:{}, fix:{}, sel:{}, local:{}, busy:false,
   ver:0, view:[], viewKey:"", shown:0, agg:null, rankMemo:{}, bigMemo:{}, cardHtml:null, renderSeq:0, prepSeq:0
 };
 const online = () => !!(API_URL && PIN && S.mode==="cloud");
@@ -854,6 +860,7 @@ function renderList(opt){
 function paintList(keep){
   const t=Date.now(); const list=$("#srcList"); if (!list) return;
   computeView(); renderFilter(); renderSum(); renderReqs(); renderAt();
+  try{ localStorage.setItem("shiire-list-filter", S.filter); }catch(e){}   // 最後に開いていたタブ（次にスワイプから「← 一覧に戻る」で戻す先）
   if (!S.view.length){ list.innerHTML = emptyHtml(); S.shown=0; S.cardHtml=[]; renderMore(); return; }
   if (!keep || !S.cardHtml || !S.shown){
     const first = S.view.slice(0, PAGE).map(srcCard);
@@ -929,7 +936,7 @@ function paintMode(){
   const d=$("#saveDot"); d.dataset.mode = S.mode==="cloud" ? "cloud":"local";
   $("#saveMode").textContent = S.mode==="cloud" ? "オンライン" : (S.loading||S.syncing) ? "読み込み中…" : "オフライン（再接続中）";
   $("#meBadge").textContent = S.me ? `担当：${S.me.name}${S.me.role==="admin"?"（管理者）":""}` : "";
-  renderNetBar(); if (SW.on) swPaintCount();
+  renderNetBar(); if (SW.on){ swPaintCount(); if (!SW.deck.length && !S.items.length && !SW.drag) swRender(false); }   // キャッシュ無しで開いたスワイプ画面の「読み込み中…／つながりません」を更新（依頼㉔）
 }
 function renderNetBar(){
   const bar=$("#netBar"); if (!bar) return;
@@ -1029,9 +1036,11 @@ function applyBoot(r){
   S.mode="cloud"; S.loading=false; S.syncing=false; NET.fails=0; NET.lastOkAt=Date.now(); clearTimeout(NET.retryT);
   guard("表示", ()=>paintMode()); bootLog("オンライン", `商品 ${S.items.length}件・判断 ${S.decisions.length}件・景品 ${S.prizes.length}件`);
   if (!S.pollT) startPolling();
-  if (SW.on){ computeView(); S.cardHtml=null; }                // スワイプ中は一覧を作り直さない（「← 一覧」で戻るときに描き直す）
+  let opened=false;
+  if (!SW.on && SW.auto){ guard("スワイプを開く", ()=>{ swOpen(true); opened=true; }); }   // 最初の画面はスワイプ（依頼㉔。PIN を入れた直後はここで開く。一覧は描かない。おかわり／?list／?debug のときは SW.auto=false で一覧）
+  if (SW.on){ baseView(); S.cardHtml=null; }                   // スワイプ中は一覧を作り直さない（件数だけ更新。「← 一覧」で戻るときに描き直す）
   else guard("一覧", ()=>renderList({keep:true}));            // 同期のあとは、出している分を裏で作り直して変わっていたときだけ差し替える
-  guard("スワイプ", ()=>{ if (SW.on) swAfterSync(); else if (SW.auto && S.items.length) swOpen(); });   // ほかの人の判断を反映。前回スワイプモードで閉じていたら、そのまま開く
+  guard("スワイプ", ()=>{ if (SW.on && !opened) swAfterSync(); });   // ほかの人の判断を反映
   if (Q.list.length){ Q.fails=0; qSchedule(300); }            // つながったので送信待ちの判断を流す
   saveCacheLater();
   guard("おかわりの引き継ぎ", ()=>handleReorderParam());
@@ -1088,7 +1097,7 @@ async function submitGate(auto){
     }
   } finally { btn.disabled=false; }
 }
-function signOut(){ PIN=""; S.me=null; Q.list=[]; qSave(); swClose(); try{ localStorage.removeItem(PIN_KEY); localStorage.removeItem(CACHE_KEY); }catch(e){} S.items=[]; S.decisions=[]; S.prizes=[]; S.mode="offline"; bumpData(); paintMode(); renderList(); showGate(""); }
+function signOut(){ PIN=""; S.me=null; Q.list=[]; qSave(); swClose(); SW.auto=SW.first; try{ localStorage.removeItem(PIN_KEY); localStorage.removeItem(CACHE_KEY); }catch(e){} S.items=[]; S.decisions=[]; S.prizes=[]; S.mode="offline"; bumpData(); paintMode(); renderList(); showGate(""); }
 
 /* ===================== 操作 ===================== */
 async function srcSet(key, decision, extra){
@@ -1217,8 +1226,8 @@ function paintQ(){ $$(".qbadge").forEach(el=>{ el.textContent = Q.list.length ? 
    描くのは 見えているカード＋次の 2 枚 だけ。大きい画像（端末の幅×DPR に合う =wNNN）は次の 2 枚まで先読み。
    判断は送信キュー（上）に乗せて次へ進む。元に戻す＝直前の 1 枚（未判断に戻す）。
    下＝スキップ（依頼㉒）：判断を保存しない。いまのカードをこの回の最後に回すだけ（SW.later＝スキップした順の key。「← 一覧に戻る」で消える＝次回は元の位置に出る）。↺ 戻す で取り消せる。 */
-const SW = { on:false, sort:"date", deck:[], undo:[], later:[], drag:null, sheet:null, hi:{}, auto:false, lastTop:"", zoom:null, seq:0, dir:"", help:false, helpTap:false };
-const SW_SORT_KEY = "shiire-sw-sort", SW_VIEW_KEY = "shiire-view", SW_HELP_KEY = "shiire-sw-help-v2";   // 説明は v2（下スワイプを足した。前の v1 を見た人にも 1 回だけ出す）
+const SW = { on:false, sort:"date", deck:[], undo:[], later:[], drag:null, sheet:null, hi:{}, auto:false, first:false, lastTop:"", zoom:null, seq:0, dir:"", help:false, helpTap:false };
+const SW_SORT_KEY = "shiire-sw-sort", SW_VIEW_KEY = "shiire-view", SW_HELP_KEY = "shiire-sw-help-v2";   // 説明は v2（下スワイプを足した。前の v1 を見た人にも 1 回だけ出す）。shiire-view は依頼㉔から起動には使わない（記録だけ）
 try{ SW.sort = localStorage.getItem(SW_SORT_KEY)==="rank" ? "rank" : "date"; }catch(e){}
 /* 大きい画像（依頼㉑）：カードは =w2048（どの iPhone でも 幅×devicePixelRatio 以上。lh3 は元より大きくはしないので元が小さければ元のまま）、全画面は =s0（元の解像度そのまま。ピンチで拡大しても鮮明） */
 const HI_W = 2048;
@@ -1251,13 +1260,14 @@ function swDeck(){
   }
   return items;
 }
-function swOpen(){
+function swOpen(quiet){
   if (SW.on) return;
   SW.on = true; SW.auto=false; document.body.classList.add("sw-on");
   try{ localStorage.setItem(SW_VIEW_KEY, "swipe"); }catch(e){}
   const el=$("#sw"); el.hidden=false;
-  swRebuild(true);
-  if (Date.now()-S.at > 30000 && !S.syncing && PIN) sync(false);   // 入ったときに最新を取り直す（ほかの人の判断を拾う）
+  if (!S.counts) baseView();                                        // 件数だけ先に（ランクは計算しない。起動直後は一覧を描かずにここへ来る）
+  if (quiet) requestAnimationFrame(()=>setTimeout(()=>{ if (SW.on) swRebuild(true); }, 0)); else swRebuild(true);   // 起動直後は 枚組（ヘッダー・ボタン）を先に 1 フレーム出し、カードは次のフレームで（最初の描画を 1 回の長い処理にしない）
+  if (!quiet && Date.now()-S.at > 30000 && !S.syncing && PIN) sync(false);   // 入ったときに最新を取り直す（ほかの人の判断を拾う）。起動直後（quiet）は起動の sync に任せる
   bootLog("スワイプモードを開く", `未判断 ${SW.deck.length}件 並び ${SW.sort}`);
 }
 function swClose(){
@@ -1348,10 +1358,22 @@ function swRender(first){
   stage.querySelectorAll(".sw-done").forEach(d=>d.remove());
   if (!top3.length){
     const d=document.createElement("div"); d.className="sw-done";
-    d.innerHTML = `<b>🎉</b><strong>未判断はもうありません</strong>${S.items.length?`見送り ${(S.counts||{}).skip||0}・保留 ${(S.counts||{}).hold||0}・発注予定 ${(S.counts||{}).order||0}`:""}<br><span style="font-size:12px;color:var(--ink-3)">新しいメールが届くと、ここに並びます。</span><button type="button" class="btn pri" id="swDoneList">一覧へ（発注予定を確認）</button><button type="button" class="btn" id="swDoneReload">最新を取り直す</button>`;
+    const c=S.counts||{};
+    if (!S.items.length && S.mode!=="cloud"){   // キャッシュ無しで開いた直後（依頼㉔）：読み込み中／つながらない
+      d.innerHTML = (S.loading||S.syncing)
+        ? `<b>⏳</b><strong>読み込み中…</strong><span class="sub">商品一覧を取り込んでいます。初回は 10〜30 秒かかることがあります。</span><button type="button" class="btn" id="swDoneList">← 一覧に戻る</button>`
+        : `<b>📶</b><strong>サーバーにつながりません</strong><span class="sub">${esc(NET.lastErr||"")}${NET.lastErr?"。":""}自動で再接続します</span><button type="button" class="btn pri" id="swDoneReload">いま再接続</button><button type="button" class="btn" id="swDoneList">← 一覧に戻る</button>`;
+    } else {
+      const sub = S.items.length ? "新しいメールが届くと、ここに並びます。" : (S.at ? "まだ商品が届いていません。" : "新しいメールが届くと、ここに並びます。");
+      d.innerHTML = `<b>🎉</b><strong>未判断はありません</strong>${S.items.length?`見送り ${c.skip||0}・保留 ${c.hold||0}・発注予定 ${c.order||0}`:""}<span class="sub">${sub}</span>`
+        + (c.order ? `<button type="button" class="btn pri" id="swDoneOrder">発注予定 ${c.order} 件 → 発注要求を出す</button>` : "")
+        + `<button type="button" class="btn ${c.order?"":"pri"}" id="swDoneList">← 一覧に戻る<small>発注予定・発注済など</small></button><button type="button" class="btn" id="swDoneReload">最新を取り直す</button>`;
+    }
     stage.appendChild(d);
-    $("#swDoneList").onclick = ()=>{ swClose(); S.filter = ((S.counts||{}).order ? "order" : "todo"); renderList(); window.scrollTo({top:0}); };
-    $("#swDoneReload").onclick = ()=>{ if (PIN) sync(true, true); };
+    const toList = f => { swClose(); if (f) S.filter=f; renderList(); window.scrollTo({top:0}); };
+    const bl=$("#swDoneList"); if (bl) bl.onclick = ()=>toList(c.order ? "order" : (c.todo ? "todo" : (GROUPS.find(([k])=>c[k])||["todo"])[0]));   // 発注予定があればそのタブ、無ければ件数のある最初のタブ
+    const bo=$("#swDoneOrder"); if (bo) bo.onclick = ()=>{ toList("order"); const sb=$("#srcSubmit"); if (sb){ try{ sb.focus({preventScroll:true}); }catch(e){} sb.classList.add("pulse"); setTimeout(()=>sb.classList.remove("pulse"), 1600); } };
+    const br=$("#swDoneReload"); if (br) br.onclick = ()=>{ if (PIN) sync(true, true); };
   }
   const place = (it,i)=>{
     let c = keep[it.key]; if (!c){ c = swCardEl(it); stage.appendChild(c); }
@@ -1372,7 +1394,7 @@ function swPaintCount(){
   const n = SW.on ? SW.deck.length : ((S.counts||{}).todo||0);
   const c=$("#swCnt");
   if (c && SW.on){
-    const net = S.mode!=="cloud" ? "　📶 オフライン（判断は送信待ちにして、つながったら送ります）" : Q.list.length ? `　送信待ち ${Q.list.length}` : "";
+    const net = S.mode!=="cloud" ? ((S.loading||S.syncing) && !S.items.length ? "　⏳ 読み込み中…" : "　📶 オフライン（判断は送信待ちにして、つながったら送ります）") : Q.list.length ? `　送信待ち ${Q.list.length}` : "";
     c.innerHTML = `未判断 残り ${n} 件<small>${SW.sort==="rank"?"ランク順":"新しいメール順"}${SW.later.length?`　スキップ ${SW.later.length}`:""}${net}</small>`;
   }
   const en=$("#swEnter"); if (en){ en.hidden = !S.items.length; en.querySelector("b").textContent = n ? `未判断 ${n} 件をスワイプで仕分ける` : "スワイプで仕分ける（未判断 0 件）"; }
@@ -1398,9 +1420,10 @@ function swHelpHide(remember){
   if (remember!==false){ try{ localStorage.setItem(SW_HELP_KEY, "1"); }catch(e){} }
 }
 function swStamp(card, dx, dy){
-  const th = swTh();
   const like=card.querySelector(".stamp.like"), nope=card.querySelector(".stamp.nope"), hold=card.querySelector(".stamp.hold"), later=card.querySelector(".stamp.later");
   if (!like) return;
+  if (!dx && !dy){ like.style.opacity="0"; nope.style.opacity="0"; hold.style.opacity="0"; if (later) later.style.opacity="0"; return; }   // 置くだけのときは幅を読まない（innerWidth はレイアウトを強制する。起動直後はそれだけで 4 倍遅い CPU で 200ms）
+  const th = swTh();
   const vert = Math.abs(dx) < Math.abs(dy), up = vert && dy<0, down = vert && dy>0;
   like.style.opacity = (!vert && dx>0) ? String(Math.min(1, dx/th)) : "0";
   nope.style.opacity = (!vert && dx<0) ? String(Math.min(1, -dx/th)) : "0";
@@ -1656,7 +1679,8 @@ function swWire(){
     if (e.key==="ArrowRight") swDecide("order"); else if (e.key==="ArrowLeft") swDecide("skip"); else if (e.key==="ArrowUp") swDecide("hold"); else if (e.key==="ArrowDown") swLater(); else if (e.key==="z" || e.key==="Backspace") swUndo(); else if (e.key==="Escape") swClose();
   });
   window.addEventListener("online", ()=>{ if (Q.list.length){ Q.fails=0; qSchedule(500); } });
-  SW.auto = /[?&]swipe\b/.test(location.search) || (()=>{ try{ return localStorage.getItem(SW_VIEW_KEY)==="swipe"; }catch(e){ return false; } })();
+  // 依頼㉔：最初の画面はスワイプ仕分け。おかわりの引き継ぎ（?reorder=）・?list・起動ログ（?debug=1／#debug）のときだけ一覧で開く（?swipe は今までどおりスワイプ）
+  SW.first = SW.auto = /[?&]swipe\b/.test(location.search) || (!REORDER_PARAM && !/[?&](list|debug)\b/.test(location.search) && !/#debug/.test(location.hash));
 }
 
 function wire(){
@@ -1746,7 +1770,7 @@ bootStep("送信待ちの判断", ()=>qLoad());
 if (!API_URL){ $("#srcList").innerHTML = `<div class="empty"><b>⚙️</b>API が設定されていません（../config.js）。</div>`; }
 else if (!PIN){ bootLog("PIN なし → PIN 画面"); S.mode="offline"; paintMode(); showGate(""); }
 else {
-  S.loading=true; bootStep("前回の内容で描く", ()=>{ paintMode(); if (S.items.length){ renderList(); if (SW.auto) swOpen(); } });
+  S.loading=true; bootStep("前回の内容で描く", ()=>{ paintMode(); if (SW.auto) swOpen(true); else if (S.items.length) renderList(); });   // 依頼㉔：一覧は描かずにスワイプ画面を先に（キャッシュがあれば前回の未判断カード、無ければ「読み込み中…」）。一覧は「← 一覧に戻る」のときに描く
   bootStep("監視", ()=>startPolling());
   sync(true).catch(e=>{ bootLog("⚠ sync", String(e && e.message || e)); });
 }
