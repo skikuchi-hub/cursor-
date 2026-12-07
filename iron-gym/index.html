@@ -702,6 +702,8 @@ body::before{z-index:9999;background:#050506}
     <label for="sTok">合言葉(スクリプト側と同じもの)<input id="sTok" type="text" autocomplete="off"></label>
     <button type="button" class="add" id="sPaste" style="margin-bottom:8px">コピーした接続情報を貼り付けて接続</button>
     <button type="button" class="add" id="sSave">接続して同期する</button>
+    <label for="gKey">Geminiキー(写真からカロリー計算用・無料)<input id="gKey" type="password" autocomplete="off" autocapitalize="off" placeholder="AIza… から始まるキー"></label>
+    <button type="button" class="add" id="gSave">キーを保存</button>
     <details class="rl" id="dSet" style="margin:10px 0"><summary>食事制限の設定</summary>
     <div class="row"><label for="dAge">年齢<input id="dAge" type="number" inputmode="numeric" min="15" max="90"></label><label for="dH">身長(cm)<input id="dH" type="number" inputmode="decimal" step="0.1" min="120" max="220"></label></div>
     <div class="row"><label for="dW0">開始体重(kg)<input id="dW0" type="number" inputmode="decimal" step="0.1" min="30" max="200"></label><label for="dWt">目標体重(kg)<input id="dWt" type="number" inputmode="decimal" step="0.1" min="30" max="200"></label></div>
@@ -1223,6 +1225,14 @@ $('sSave').onclick=()=>{const cd=$('sUrl').value.trim();if(/^[0-9a-f]{6,40}$/i.t
     $('sMsg').textContent='接続できました。この端末の未送信分も送ります。';await flush();try{window.xsyncNow&&window.xsyncNow()}catch(e){}
   }catch(e){$('sMsg').textContent='接続できません。URL・公開設定・合言葉を確認してください。'}})();
 };
+$('gSave').onclick=async()=>{
+  const k=$('gKey').value.trim();
+  if(!connected()){$('sMsg').textContent='先に上の「接続して同期する」で接続してください。';return}
+  if(!/^[\w-]{20,80}$/.test(k)){$('sMsg').textContent='キーの形式が違います。AI Studioで作ったキーをそのまま貼ってください。';return}
+  $('sMsg').textContent='キーを保存しています…';
+  try{await call({op:'setkey',key:k});$('gKey').value='';$('sMsg').textContent='キーを保存しました。食事の写真から計算できます。'}
+  catch(e){$('sMsg').textContent='保存できませんでした。接続を確認してください。'}
+};
 $('bkOut').onclick=()=>{
   const blob=new Blob([JSON.stringify({entries:U,body:BODY,meals:MEALS.map(m=>{const c=Object.assign({},m);delete c.img;delete c.ph;return c})},null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -1423,25 +1433,21 @@ $('mSheet').onclick=e=>{
   if(e.target.closest('[data-save]')){saveMealNow();return}
   if(e.target.closest('[data-x]')){mSel=-1;renderMeals()}
 };
-const MEAL_API='',MEAL_TOKEN='';
 async function estMeal(id){
   const m=MEALS.find(x=>x.id===id);if(!m)return;
   m.est='wait';renderMeals();
   try{
-    if(!MEAL_API)throw new Error('off');
     const imgs=(m.ph||[]).map(imgGet).filter(Boolean);
     if(!imgs.length)throw new Error('noimg');
-    const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),45000);
-    const r=await fetch(MEAL_API,{method:'POST',headers:{'content-type':'application/json','x-token':MEAL_TOKEN},body:JSON.stringify({images:imgs,size:m.z||1}),signal:ctl.signal});
-    clearTimeout(tm);
-    const j=await r.json();
-    if(!r.ok)throw new Error(j.error||'http');
-    m.n=j.name;m.k=j.kcal;m.p=j.protein;m.note=j.note||'';delete m.est;
+    if(!connected())throw new Error('noconn');
+    const j=await Promise.race([call({op:'meal',images:imgs,size:m.z||1}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),60000))]);
+    m.n=j.name;m.k=j.kcal;m.p=j.protein;m.note=j.note||'';delete m.est;delete m.errc;
     saveMeals();renderMeals();renderCut();
     const tt=dayTot(m.d);toast('計算できました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g  合計 '+comma(Math.round(tt.k))+'kcal');
   }catch(e){
     m.est='err';m.errc=String(e&&e.message||e);saveMeals();renderMeals();
-    toast('計算できませんでした',m.errc==='off'?'写真からの自動計算は準備中です。写真は保存済みなので、手入力で記録してください':'写真は保存済みです。一覧の「再計算」を押してください','ng');
+    const T={nokey:'Geminiのキーが未設定です。「設定」で入力してください',key:'Geminiのキーが無効です。「設定」で入れ直してください',limit:'無料枠の上限です。しばらく待って「再計算」を押してください',noconn:'シート連携が未設定です。「設定」で接続してください'}[m.errc];
+    toast('計算できませんでした',T||'写真は保存済みです。一覧の「再計算」を押してください','ng');
   }
 }
 function saveMealNow(){
@@ -1963,7 +1969,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261207145046';
+const BUILD='20261207150238';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
