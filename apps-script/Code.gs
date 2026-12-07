@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-07a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-07b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -1070,6 +1070,9 @@ function maintenanceOnce_() {
   if (!pr.getProperty("higashi1112FixAt")) {       // 2026-11-13（依頼⑩）：東平尾 11/12 09:45 の記録（4人機①）が 11/13 に 4人機② の内容で上書きされていたのを直す
     try { var m9 = fixHigashihirao1112_(); pr.setProperty("higashi1112FixAt", nowIso() + " " + String(m9).slice(0, 400)); } catch (e) { Logger.log("fixHigashihirao1112: " + e); pr.setProperty("higashi1112FixErr", nowIso() + " " + String(e).slice(0, 300)); }
   }
+  if (!pr.getProperty("exaImgFixAt")) {          // 2026-12-07（依頼㉕）：商品一覧 U 列の画像を画像一覧のファイル名から振り直す（PalVerse 19 商品のずれ）。以後は importPhotoChecks で 1 時間に 1 回
+    try { var m10 = fixExaImages_(true); pr.setProperty("exaImgFixAt", nowIso() + " " + String(m10).slice(0, 400)); } catch (e) { Logger.log("fixExaImages: " + e); pr.setProperty("exaImgFixErr", nowIso() + " " + String(e).slice(0, 300)); }
+  }
   if (!pr.getProperty("taxBasisAt")) {            // 2026-11-13：菊地さん「景品の表示を全て税込に。個店は税込で入力、インフィニティは税抜で混ざっている」→ 個店の単価を税抜に換算して 1 つの基準（D 列＝税抜）にそろえる
     try { var m7 = normalizeMasterTax_(true); pr.setProperty("taxBasisAt", nowIso() + " " + String(m7).slice(0, 300)); } catch (e) { Logger.log("normalizeMasterTax: " + e); }
   }
@@ -1520,6 +1523,7 @@ function importPhotoChecks() {
   try { maintenanceOnce_(); } catch (e) {}
   try { processPendingRecompute_(); } catch (e) { Logger.log("processPendingRecompute: " + e); }   // 修正・削除で後回しにした「あとの訪問の作り直し」
   try { if (PropertiesService.getScriptProperties().getProperty("weeklyCostTaxAt")) normalizeMasterTax_(false); } catch (e) { Logger.log("normalizeMasterTax(sweep): " + e); }   // 景品マスタに手で入れた個店の税込単価を税抜に換算（10 分ごと）
+  try { fixExaImages_(false); } catch (e) { Logger.log("fixExaImages(sweep): " + e); }   // 仕入れ想定商品の U 列の画像を画像一覧のファイル名から直す（1 時間に 1 回。依頼㉕）
   var dir = photoCheckDir();
   var files = dir.getFiles(), n = 0, m = 0;
   var ps = photoSheet();
@@ -1611,14 +1615,157 @@ function exaItems() {
     if (d instanceof Date && d < since && !(/発注済/.test(clean(r[EXA.status - 1])) && d >= sinceOrdered)) continue;
     out.push(exaRowItem(r, f[i][0], i + 2, tz));
   }
+  try { exaAttachImages_(out, exaImageList_()); } catch (e) { Logger.log("exaAttachImages: " + e); }
+  out.forEach(exaStripInternal_);
   return out;
 }
 var SOURCING_ORDERED_DAYS = 365;
+function exaStripInternal_(it) { ["imgH", "imgW", "imgMatch", "imgMatchH", "imgMatchW"].forEach(function (k) { delete it[k]; }); }
+
+/* ===== 依頼㉕（2026-12-07）：商品名と画像が合っていない =====
+   Mac の解析（assign_images）は「商品名の先頭 6 文字がファイル名に含まれるか」で画像を当てていたため、PalVerse のように
+   シリーズ名が全商品に共通なメール（ID 90963：19 商品・19 枚）では先頭から順に隣の商品の画像が U 列に入っていた。
+   ここでは 画像一覧タブ（キー＝メールID|ファイル名）のファイル名と商品名を突き合わせ（tools/examuse/examuse_common.py の img_match と同じ計算）、
+   - 確信して紐づいた画像は imgSure=true。U 列が Mac の古いサムネ（高さ 190 以下）で違う画像なら、アプリにはその画像を返し、fixExaImages_ で U 列も直す
+   - 他の商品に紐づかなかった残りの画像を imgs2（同じメールの画像＝別の商品の可能性あり）として返す（multi＝同じメールに商品が 2 つ以上）
+   商品一覧 U 列の画像（lh3 の URL）は 1 商品 1 枚で、他の商品の画像は画像一覧にしか無い。 */
+/* 画像一覧タブ → {メールID: [{fn, url, h, w}]}。行は新しいものが上（メール内の逆順）なので元の順に戻す */
+function exaImageList_() {
+  var sh = exaSs().getSheetByName("画像一覧"); if (!sh) return {};
+  var last = sh.getLastRow(); if (last < 2) return {};
+  var keys = sh.getRange(2, 5, last - 1, 1).getValues(), f = sh.getRange(2, 4, last - 1, 1).getFormulas(), out = {};
+  for (var i = keys.length - 1; i >= 0; i--) {
+    var k = String(keys[i][0] || ""), p = k.indexOf("|"); if (p < 0) continue;
+    var m = String(f[i][0] || "").match(/IMAGE\("([^"]+)"(?:\s*,\s*\d+\s*,\s*(\d+)\s*,\s*(\d+))?/); if (!m) continue;
+    var mid = k.slice(0, p).replace(/\.0$/, "");
+    (out[mid] = out[mid] || []).push({ fn: k.slice(p + 1), url: m[1], h: num(m[2]), w: num(m[3]) });
+  }
+  return out;
+}
+/* items（exaRowItem の配列）に imgs2／multi／imgSure／imgMatch(内部) を付け、確信のある画像で img を差し替える */
+function exaAttachImages_(items, imgList) {
+  var byMail = {};
+  items.forEach(function (it) { if (it.mailId) (byMail[it.mailId] = byMail[it.mailId] || []).push(it); });
+  Object.keys(byMail).forEach(function (mid) {
+    var its = byMail[mid], imgs = imgList[mid] || [];
+    its.forEach(function (it) { it.multi = its.length > 1; });
+    if (!imgs.length) return;
+    var m = exaImgMatch_(its.map(function (it) { return it.name; }), imgs.map(function (im) { return im.fn; }));
+    var taken = {}; Object.keys(m).forEach(function (i) { taken[m[i]] = true; });
+    its.forEach(function (it, i) {
+      var own = m[i] !== undefined ? imgs[m[i]] : null;
+      it.imgSure = !!own;
+      if (own) {
+        it.imgMatch = own.url; it.imgMatchH = own.h; it.imgMatchW = own.w;
+        if (!it.img || (it.imgH > 0 && it.imgH <= 190 && it.img !== own.url)) it.img = own.url;   // U 列が無い／古いサムネで別の画像 → 確信した画像を出す
+      }
+      // 商品が 1 つだけで名前から当たらないメールは、U 列＝添付の 1 枚目（Mac の決め方）なので同じ写真を 2 回出さない
+      var skip0 = its.length === 1 && !own && !!it.img;
+      it.imgs2 = imgs.filter(function (im, j) { return !taken[j] && im.url !== it.img && !(skip0 && j === 0); }).map(function (im) { return im.url; });
+    });
+  });
+}
+/* 商品一覧 U 列の画像を直す掃き出し（依頼㉕）。対象：同じメールに商品が 2 つ以上、ファイル名から確信した画像が U 列と違い、U 列が古いサムネ（高さ 190 以下）の行。
+   表示サイズは元の高さのまま（幅は縦横比で）。Mac 側を直したあとの行（大きい画像）は触らない。初回は maintenanceOnce_（全行）、以後は importPhotoChecks から 1 時間に 1 回 */
+function fixExaImages_(force) {
+  var pr = PropertiesService.getScriptProperties(), last = pr.getProperty("exaImgFixSweepAt") || "";
+  if (!force && last && Date.now() - new Date(last).getTime() < 55 * 60000) return "skip";
+  var sh = exaSs().getSheetByName("商品一覧"); if (!sh) return "商品一覧なし";
+  var lastRow = sh.getLastRow(); if (lastRow < 2) return "行なし";
+  var v = sh.getRange(2, 1, lastRow - 1, Math.max(sh.getLastColumn(), EXA.raw)).getValues(), f = sh.getRange(2, EXA.image, lastRow - 1, 1).getFormulas(), tz = sheetTz();
+  var items = [];
+  for (var i = 0; i < v.length; i++) { if (!clean(v[i][EXA.key - 1])) continue; items.push(exaRowItem(v[i], f[i][0], i + 2, tz)); }
+  exaAttachImages_(items, exaImageList_());
+  var todo = [];   // [{row, key, formula}]
+  items.forEach(function (it) {
+    if (!it.multi || !it.imgMatch) return;
+    var cur = String(f[it.row - 2][0] || "").match(/IMAGE\("([^"]+)"/);
+    if (cur && cur[1] === it.imgMatch) return;                       // もう直っている
+    if (cur && !(it.imgH > 0 && it.imgH <= 190)) return;             // 大きい画像（Mac 側を直したあとの新しい行）は触らない
+    var h = cur && it.imgH > 0 ? it.imgH : 190, w = (it.imgMatchH > 0 && it.imgMatchW > 0) ? Math.round(h * it.imgMatchW / it.imgMatchH) : (it.imgW || h);
+    todo.push({ row: it.row, key: it.key, formula: '=IMAGE("' + it.imgMatch + '",4,' + h + ',' + w + ')' });
+  });
+  // 連続する行はまとめて書く。書く直前に商品キー（X 列）がずれていないか確かめる（Mac が同時に行を足していても別の行を壊さない）
+  todo.sort(function (a, b) { return a.row - b.row; });
+  var n = 0, skipped = 0, keys = [];
+  for (var s0 = 0; s0 < todo.length;) {
+    var e0 = s0; while (e0 + 1 < todo.length && todo[e0 + 1].row === todo[e0].row + 1) e0++;
+    var run = todo.slice(s0, e0 + 1), kv = sh.getRange(run[0].row, EXA.key, run.length, 1).getValues();
+    var same = run.every(function (t, k) { return clean(kv[k][0]) === t.key; });
+    if (same) { sh.getRange(run[0].row, EXA.image, run.length, 1).setFormulas(run.map(function (t) { return [t.formula]; })); n += run.length; run.forEach(function (t) { keys.push(t.key); }); }
+    else skipped += run.length;
+    s0 = e0 + 1;
+  }
+  pr.setProperty("exaImgFixSweepAt", nowIso());
+  var msg = n + " 行の画像を直した" + (skipped ? "（行がずれていて見送り " + skipped + "）" : "") + (n ? "：" + keys.slice(0, 40).join(",") + (keys.length > 40 ? "…" : "") : "");
+  if (n) { try { CacheService.getScriptCache().remove("sourcing"); } catch (e) {} pr.setProperty("exaImgFixLast", nowIso() + " " + msg.slice(0, 400)); }
+  return msg;
+}
+function exaImgNorm_(s) {
+  s = String(s == null ? "" : s).normalize("NFKC").toLowerCase();
+  s = s.replace(/\.(jpe?g|png|gif|webp|bmp|heic)$/, "");
+  s = s.replace(/(のコピー|copy|再販|new|【|】)/g, "");
+  s = s.replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); });   // カタカナ→ひらがな
+  s = s.replace(/[ー〜~]/g, "");
+  return s.replace(/[^0-9a-z぀-ヿ㐀-鿿]+/g, "");
+}
+function exaLcs_(a, b) {   // 最長共通部分文字列 [長さ, aの開始, bの開始]
+  var best = [0, 0, 0], prev = new Array(b.length + 1).fill(0);
+  for (var i = 1; i <= a.length; i++) {
+    var cur = new Array(b.length + 1).fill(0);
+    for (var j = 1; j <= b.length; j++) {
+      if (a[i - 1] === b[j - 1]) { cur[j] = prev[j - 1] + 1; if (cur[j] > best[0]) best = [cur[j], i - cur[j], j - cur[j]]; }
+    }
+    prev = cur;
+  }
+  return best;
+}
+function exaImgCommon_(a, b) {   // 2 文字以上の共通部分を長い順に取り除きながら数えた合計
+  var total = 0;
+  while (a && b) {
+    var r = exaLcs_(a, b); if (r[0] < 2) break;
+    total += r[0]; a = a.slice(0, r[1]) + "\u0000" + a.slice(r[1] + r[0]); b = b.slice(0, r[2]) + "\u0001" + b.slice(r[2] + r[0]);
+  }
+  return total;
+}
+function exaCommonPrefix_(xs) {
+  if (xs.length < 2) return "";
+  var p = xs[0];
+  for (var k = 1; k < xs.length && p; k++) { var x = xs[k], n = 0; while (n < p.length && n < x.length && p[n] === x[n]) n++; p = p.slice(0, n); }
+  return p;
+}
+/* names: 商品名[]、files: 画像ファイル名[] → {商品index: 画像index}（確信のある対応だけ。1 対 1） */
+function exaImgMatch_(names, files) {
+  var N = names.map(exaImgNorm_), F = files.map(exaImgNorm_);
+  var nz = N.filter(Boolean), fz = F.filter(Boolean);
+  var pn = exaCommonPrefix_(nz), pf = exaCommonPrefix_(fz);
+  var uniq = function (xs) { var o = {}; xs.forEach(function (x) { o[x] = 1; }); return Object.keys(o).length; };
+  if (uniq(N) > 1 && pn && nz.every(function (n) { return n.length - pn.length >= 2; })) N = N.map(function (n) { return n.indexOf(pn) === 0 ? n.slice(pn.length) : n; });
+  if (uniq(F) > 1 && pf && fz.every(function (f) { return f.length - pf.length >= 2; })) F = F.map(function (f) { return f.indexOf(pf) === 0 ? f.slice(pf.length) : f; });
+  var digits = function (s) { return s.replace(/\D/g, ""); };
+  var pairs = [];
+  for (var i = 0; i < N.length; i++) {
+    var n = N[i]; if (n.length < 2) continue;
+    for (var j = 0; j < F.length; j++) {
+      var f = F[j]; if (f.length < 2) continue;
+      var c = exaImgCommon_(n, f); if (c < 2) continue;
+      var ratio = c / Math.min(n.length, f.length); if (ratio < 0.5) continue;
+      var score = c + (digits(n) === digits(f) ? 0.5 : 0) + ((n.indexOf(f) >= 0 || f.indexOf(n) >= 0) ? 1 : 0);
+      pairs.push([score, ratio, i, j]);
+    }
+  }
+  pairs.sort(function (a, b) { return (b[0] - a[0]) || (b[1] - a[1]) || (a[2] - b[2]) || (a[3] - b[3]); });
+  var out = {}, used = {};
+  pairs.forEach(function (p) { if (out[p[2]] !== undefined || used[p[3]]) return; out[p[2]] = p[3]; used[p[3]] = 1; });
+  return out;
+}
+
 /* 商品一覧の 1 行 → アプリのカード用オブジェクト */
 function exaRowItem(r, imgFormula, rowNo, tz) {
   var d = r[EXA.date - 1]; var date = d instanceof Date ? Utilities.formatDate(d, tz || sheetTz(), "yyyy-MM-dd") : String(d || "").slice(0, 10);
-  var m = String(imgFormula || "").match(/IMAGE\("([^"]+)"/);
+  var m = String(imgFormula || "").match(/IMAGE\("([^"]+)"(?:\s*,\s*\d+\s*,\s*(\d+)\s*,\s*(\d+))?/);   // =IMAGE("url",4,高さ,幅)
   return {
+    imgH: m ? num(m[2]) : 0, imgW: m ? num(m[3]) : 0,   // U 列の表示サイズ（Mac の古いサムネは高さ 190。依頼㉕の掃き出しで使い、アプリには返さない）
     row: rowNo, key: clean(r[EXA.key - 1]), date: date, name: clean(r[EXA.name - 1]), code: clean(r[EXA.code - 1]), maker: clean(r[EXA.maker - 1]),
     qty: numOrNull(r[EXA.qty - 1]), price: numOrNull(r[EXA.price - 1]), retail: numOrNull(r[EXA.retail - 1]),
     variety: clean(r[EXA.variety - 1]), lead: clean(r[EXA.lead - 1]), half: clean(r[EXA.half - 1]), ship: clean(r[EXA.ship - 1]), caution: clean(r[EXA.caution - 1]),

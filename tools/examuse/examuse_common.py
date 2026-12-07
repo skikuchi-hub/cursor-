@@ -560,24 +560,92 @@ def candidate_names(subject, lines):
     if len(parts) >= 2: return parts[:12]
     return names[:1] or parts[:1]
 
+# ---- 商品と画像の対応付け（2026-12-07 依頼㉕：PalVerse 19 商品のメールで画像が 1 つずつずれていた） ----
+# 旧：商品名の先頭 6 文字がファイル名に含まれれば当てる → シリーズ名（PalVerse…）が全商品に共通だと、先頭から順に別の商品の画像が付いた。
+# 新：商品名と画像ファイル名の「共通部分の長さ」で 1 対 1 に決める（シリーズ名＝全商品名の共通の頭は比較から外す。かな・カナ・長音・記号のゆれは無視）。
+#     Apps Script（apps-script/Code.gs の exaImgMatch_）にも同じものがあり、同じ結果になる（仕入れ想定商品スプシ 258 通で確認）。
+def img_norm(s):
+    s = unicodedata.normalize("NFKC", str(s or "")).lower()
+    s = re.sub(r"\.(jpe?g|png|gif|webp|bmp|heic)$", "", s)
+    s = re.sub(r"(のコピー|copy|再販|new|【|】)", "", s)
+    s = "".join(chr(ord(c) - 0x60) if "\u30a1" <= c <= "\u30f6" else c for c in s)   # カタカナ→ひらがな（きらきら＝キラキラ）
+    s = re.sub(r"[ー〜~]", "", s)                                                       # 長音・波線は無視（クリアー＝クリア）
+    return re.sub(r"[^0-9a-z\u3040-\u30ff\u3400-\u9fff]+", "", s)
+
+def _lcs(a, b):
+    """最長共通部分文字列 (長さ, aの開始, bの開始)"""
+    best = (0, 0, 0); prev = [0] * (len(b) + 1)
+    for i in range(1, len(a) + 1):
+        cur = [0] * (len(b) + 1)
+        for j in range(1, len(b) + 1):
+            if a[i - 1] == b[j - 1]:
+                cur[j] = prev[j - 1] + 1
+                if cur[j] > best[0]: best = (cur[j], i - cur[j], j - cur[j])
+        prev = cur
+    return best
+
+def img_common(a, b, min_len=2):
+    """共通部分（min_len 文字以上）を長いものから順に取り除きながら数えた合計文字数"""
+    total = 0
+    while a and b:
+        n, i, j = _lcs(a, b)
+        if n < min_len: break
+        total += n; a = a[:i] + "\x00" + a[i + n:]; b = b[:j] + "\x01" + b[j + n:]
+    return total
+
+def _common_prefix(xs):
+    if len(xs) < 2: return ""
+    p = xs[0]
+    for x in xs[1:]:
+        k = 0
+        while k < len(p) and k < len(x) and p[k] == x[k]: k += 1
+        p = p[:k]
+        if not p: break
+    return p
+
+def img_match(names, files, min_ratio=0.5):
+    """names: 商品名のリスト、files: 画像ファイル名のリスト → {商品index: 画像index}（確信のある対応だけ）
+    シリーズ名（全商品名の共通の頭）と全ファイル名の共通の頭は比較から外す。長い一致から順に 1 対 1 で決める。"""
+    N = [img_norm(n) for n in names]; F = [img_norm(f) for f in files]
+    pn = _common_prefix([n for n in N if n]); pf = _common_prefix([f for f in F if f])
+    # 共通の頭を外しても全部に 2 文字以上残るときだけ外す（「モフサンド」「モフサンド2」→ 外すと「」「2」になるので外さない）
+    if len(set(N)) > 1 and pn and all(len(n) - len(pn) >= 2 for n in N if n): N = [n[len(pn):] if n.startswith(pn) else n for n in N]
+    if len(set(F)) > 1 and pf and all(len(f) - len(pf) >= 2 for f in F if f): F = [f[len(pf):] if f.startswith(pf) else f for f in F]
+    def digits(s): return re.sub(r"\D", "", s)
+    pairs = []
+    for i, n in enumerate(N):
+        if len(n) < 2: continue
+        for j, f in enumerate(F):
+            if len(f) < 2: continue
+            c = img_common(n, f)
+            if c < 2: continue
+            ratio = c / min(len(n), len(f))
+            if ratio < min_ratio: continue
+            score = c + (0.5 if digits(n) == digits(f) else 0) + (1 if (n in f or f in n) else 0)
+            pairs.append((score, ratio, i, j))
+    pairs.sort(key=lambda t: (-t[0], -t[1], t[2], t[3]))
+    out = {}; used = set()
+    for score, ratio, i, j in pairs:
+        if i in out or j in used: continue
+        out[i] = j; used.add(j)
+    return out
+
+
 def assign_images(prods, images):
-    """商品と画像の対応付け。数が同じなら順番、ファイル名一致を優先、他は先頭画像"""
+    """商品と画像の対応付け。
+    1) 商品名と画像ファイル名の突き合わせ（img_match。確信のあるものだけ）
+    2) 残りが同数なら、メールの並び順どおり（本文の商品の順＝添付の順。インフィニティのメールはこの順で揃っていることが多い）
+    3) 商品が 1 つなら先頭の画像。それ以外で決まらない商品は空（アプリ側が「同じメールの画像（別の商品の可能性あり）」として出す）"""
     for p in prods: p["image"] = ""
     if not images: return
-    used = set()
-    for p in prods:
-        key = re.sub(r"[\W_]", "", p.get("name", ""))[:6]
-        for im in images:
-            if im in used: continue
-            base = re.sub(r"[\W_]", "", os.path.basename(im))
-            if key and len(key) >= 3 and key in base:
-                p["image"] = im; used.add(im); break
-    rest = [im for im in images if im not in used]
-    if len([p for p in prods if not p["image"]]) == len(rest) and rest:
-        for p in prods:
-            if not p["image"]: p["image"] = rest.pop(0)
-    for p in prods:
-        if not p["image"]: p["image"] = images[0]
+    m = img_match([p.get("name", "") for p in prods], [os.path.basename(im) for im in images])
+    for i, j in m.items(): prods[i]["image"] = images[j]
+    rest_p = [p for p in prods if not p["image"]]
+    rest_i = [im for k, im in enumerate(images) if k not in m.values()]
+    if rest_p and len(rest_p) == len(rest_i):
+        for p, im in zip(rest_p, rest_i): p["image"] = im
+    elif len(prods) == 1 and not prods[0]["image"]:
+        prods[0]["image"] = images[0]
 
 # ---------------- xlsx 読み戻し ----------------
 def read_xlsx_overrides(path=XLSX_PATH):

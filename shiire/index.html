@@ -131,6 +131,8 @@ body.sw-on .toast{bottom:calc(126px + env(safe-area-inset-bottom,0px))}
 .sc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden;margin-bottom:12px;box-shadow:0 1px 3px rgba(20,32,58,.05);content-visibility:auto;contain-intrinsic-size:auto 420px}
 .sc.skip{opacity:.55}
 .sc .picbox{height:190px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.sc .picbox{position:relative}
+.sc .picnote{position:absolute;left:8px;bottom:8px;font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.55);border-radius:8px;padding:3px 7px;pointer-events:none}
 .sc .pic{width:100%;height:100%;display:block;object-fit:contain}
 .sc .pic.none{display:flex;align-items:center;justify-content:center;color:var(--ink-3);font-size:12px;height:44px;border-bottom:1px solid var(--line);background:var(--surface-2)}
 .sc .bd{padding:11px 13px}
@@ -233,6 +235,8 @@ body.sw-on{overflow:hidden;position:fixed;inset:0;width:100%}
 .swpic .swdots i.on{background:#fff}
 .swarr{position:absolute;top:38%;transform:translateY(-50%);width:36px;height:54px;border:0;border-radius:10px;background:rgba(0,0,0,.28);color:#fff;font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center}
 .swarr.l{left:6px}.swarr.r{right:6px}
+.swnote{position:absolute;left:12px;right:60px;top:22px;font-size:11.5px;font-weight:700;color:#fff;background:rgba(0,0,0,.55);border-radius:8px;padding:4px 8px;pointer-events:none;line-height:1.3}
+.swsize ~ .swnote{top:54px}
 .swsize{position:absolute;left:12px;top:22px;font-size:11.5px;font-weight:800;color:#fff;background:rgba(199,59,43,.9);border-radius:8px;padding:4px 8px;pointer-events:none}
 .swtools{position:absolute;right:10px;top:20px;display:flex;flex-direction:column;gap:8px}
 .swtools button{width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.4);color:#fff;font-size:17px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.3)}
@@ -454,7 +458,7 @@ const CFG = (window.CRANE_CONFIG||{});
 const API_URL = String(CFG.api||"").trim();
 const PIN_KEY = "shiire-pin", CACHE_KEY = "shiire-cache-v1";
 let PIN = ""; try{ PIN = localStorage.getItem(PIN_KEY)||""; }catch(e){}
-const APP_BUILD = "2026-12-07b";
+const APP_BUILD = "2026-12-07c";
 const API_TIMEOUT = num(CFG.timeout)||30000;
 const BOOT_TIMEOUT = num(CFG.shiireTimeout)||90000;      // sourcingBoot（商品一覧＋判断＋景品の在庫・払出）の時間切れ。待つ間は前回の内容で使える
 const PAGE = 20;                                          // 1 回に描くカードの数
@@ -778,8 +782,10 @@ function srcCard(it){
       ${it.raw?`<div class="row"><span class="k">メールの数量・金額の原文：${esc(it.raw)}</span></div>`:""}
       <div class="row"><button type="button" class="ok" data-fok="1">スプシに保存</button><button type="button" class="cancel" data-scancel="1">閉じる</button></div>
     </div>` : "";
+  const limg = it.img || (Array.isArray(it.imgs2) && it.imgs2[0]) || "";   // 依頼㉕：U 列が無ければ同じメールの残りの画像の 1 枚目
+  const lnote = limg ? (it.img ? swImgNote(it, 0) : swImgNote(it, 1)) : "";
   return `<div class="sc ${st}" data-key="${esc(it.key)}">
-    ${it.img ? `<div class="picbox"><img class="pic" src="${esc(thumbSrc(it.img))}" alt="" loading="lazy" decoding="async" width="480" height="190" onerror="this.parentNode.replaceWith(Object.assign(document.createElement('div'),{className:'pic none',textContent:'画像を表示できません'}))"></div>` : `<div class="pic none">画像なし</div>`}
+    ${limg ? `<div class="picbox"><img class="pic" src="${esc(thumbSrc(limg))}" alt="" loading="lazy" decoding="async" width="480" height="190" onerror="this.parentNode.replaceWith(Object.assign(document.createElement('div'),{className:'pic none',textContent:'画像を表示できません'}))">${lnote?`<div class="picnote">🖼 ${esc(lnote)}</div>`:""}</div>` : `<div class="pic none">画像なし</div>`}
     <div class="bd">
       <div class="nm ${it.name?"":"miss"}">${esc(it.name||"（商品名が読み取れていません）")}</div>
       <div class="sub">${S.q.trim() ? `<span class="stb">${esc(SRC_LABEL[st]||st)}</span>` : ""}${reBadge}${srcIsReorder(it) ? `${jpDate(it.date)} 作成` : `${jpDate(it.date)} 受信`}${it.code?`　品番 ${esc(it.code)}`:""}${it.maker?`　${esc(it.maker)}`:""}${(st==="skip"||st==="hold"||st==="order") && d && d.by ? `　<span class="who">${esc(SRC_LABEL[st])}：${esc(d.by)}${d.at?` ${jpDate(String(d.at).slice(0,10))}`:""}${d._pending?"（送信待ち）":""}</span>` : ""}</div>
@@ -1233,11 +1239,23 @@ try{ SW.sort = localStorage.getItem(SW_SORT_KEY)==="rank" ? "rank" : "date"; }ca
 const HI_W = 2048;
 const isLh3 = u => /lh3\.googleusercontent\.com\/d\/[^=?]+$/.test(u||"");
 const hiSrc = (u, w) => isLh3(u) ? (w===0 ? `${u}=s0` : `${u}=w${w||HI_W}`) : u;
+/* カードに出す画像（依頼㉕）：1 枚目＝その商品の画像（U 列。サーバーが画像一覧のファイル名から確信した画像があればそれ）、
+   2 枚目以降＝同じメールの画像のうち他の商品に紐づかなかった残り（imgs2。別の商品の可能性あり → swImgNote で注記）。
+   imgs2 を返さない古いサーバーのときだけ、同じメールの他の商品の U 列を並べる（以前の動き） */
 function swImgs(it){
   const out = it.img ? [it.img] : [];
-  if (it.mailId){ S.items.forEach(x=>{ if (x.mailId===it.mailId && x.img && !out.includes(x.img)) out.push(x.img); }); }   // 同じメールの他の画像（割り当てがずれていることがある）
+  if (Array.isArray(it.imgs2)) it.imgs2.forEach(u=>{ if (u && !out.includes(u)) out.push(u); });
+  else if (it.mailId){ S.items.forEach(x=>{ if (x.mailId===it.mailId && x.img && !out.includes(x.img)) out.push(x.img); }); }
   return out.slice(0, 8);
 }
+/* 画像の注記：同じメールに商品が 2 つ以上あるとき、2 枚目以降は「同じメールの画像（別の商品の可能性あり）」。
+   1 枚目でも、ファイル名から確信できていない（imgSure=false）ときは「別の商品の可能性あり」 */
+function swImgNote(it, ix){
+  if (!it.multi) return "";
+  if (ix>0) return "同じメールの別の画像（別の商品の可能性あり）";
+  return it.imgSure===false ? "画像は別の商品の可能性あり（同じメールに複数の商品）" : "";
+}
+const swNoteHtml = (it, ix) => `<div class="swnote" ${swImgNote(it,ix)?"":"hidden"}>🖼 ${esc(swImgNote(it,ix))}</div>`;
 /* 大きい画像の先読み。読み終わったら、その画像を出しているカードの hi に差し替える */
 function swPreload(u){
   const src = hiSrc(u); if (!src || SW.hi[src]) return SW.hi[src];
@@ -1326,7 +1344,7 @@ function swCardEl(it){
   if (it.caution) rows.push(`<span class="warn">⚠ ${esc(it.caution)}</span>`);
   if (it.check && /⚠|エラー/.test(it.check)) rows.push(`<span class="warn">${esc(it.check)}</span>`);
   if (big) rows.push(`<span class="warn">📏 一辺 ${big}cm（${SIZE_LIMIT_CM}cm 超）→ 見送り候補</span>`);
-  el.innerHTML = `<div class="swpic">${pic}${big?`<div class="swsize">📏 ${big}cm → 見送り候補</div>`:""}<div class="swtools"><button type="button" data-zoom="1" aria-label="写真を全画面で見る">🔍</button><button type="button" data-info="1" aria-label="詳細">ⓘ</button></div><div class="stamp like">♥ 発注</div><div class="stamp nope">✕ 見送り</div><div class="stamp hold">★ 保留</div><div class="stamp later">↓ スキップ</div></div>
+  el.innerHTML = `<div class="swpic">${pic}${big?`<div class="swsize">📏 ${big}cm → 見送り候補</div>`:""}${imgs.length ? swNoteHtml(it, 0) : ""}<div class="swtools"><button type="button" data-zoom="1" aria-label="写真を全画面で見る">🔍</button><button type="button" data-info="1" aria-label="詳細">ⓘ</button></div><div class="stamp like">♥ 発注</div><div class="stamp nope">✕ 見送り</div><div class="stamp hold">★ 保留</div><div class="stamp later">↓ スキップ</div></div>
     <div class="swgrad">
       <div class="nm">${esc(it.name)}</div>
       <div class="sub">${jpDate(it.date)} 受信${it.code?`　品番 ${esc(it.code)}`:""}${it.maker?`　${esc(it.maker)}`:""}</div>
@@ -1580,6 +1598,7 @@ function swArrow(card, dir){
   lo.src = thumbSrc(imgs[ix]); hi.classList.remove("on"); hi.removeAttribute("src"); hi.dataset.src = hiSrc(imgs[ix]);
   const ent=swPreload(imgs[ix]); if (ent && ent.ok){ hi.src=hi.dataset.src; hi.classList.add("on"); }
   card.querySelectorAll(".swdots i").forEach((d,i)=>d.classList.toggle("on", i===ix));
+  const note=card.querySelector(".swnote"); if (note){ const t=swImgNote(it, ix); note.hidden=!t; note.textContent = t ? "🖼 "+t : ""; }
 }
 /* 全画面の画像：ピンチで拡大・ドラッグで移動・ダブルタップで 2.5 倍／戻す・左右スワイプで切替（等倍のとき）・下スワイプか × で閉じる */
 function swZoomOpen(key, ix){
@@ -1774,7 +1793,7 @@ else {
   bootStep("監視", ()=>startPolling());
   sync(true).catch(e=>{ bootLog("⚠ sync", String(e && e.message || e)); });
 }
-if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) || BOOT.on) window.__dbg = { S, NET, BOOT, SW, Q, srcRank, srcReorderInfo, srcState, srcDecision, aggAll, computeView, appendPage, renderList, refreshCard, srcItemForPrize, sync, api, swOpen, swClose, swDecide, swLater, swUndo, qRun, swHelpShow, swHelpHide };
+if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) || BOOT.on) window.__dbg = { S, NET, BOOT, SW, Q, srcRank, srcReorderInfo, srcState, srcDecision, aggAll, computeView, appendPage, renderList, refreshCard, srcItemForPrize, sync, api, swOpen, swClose, swDecide, swLater, swUndo, qRun, swHelpShow, swHelpHide, swImgs, swImgNote };
 })();
 </script>
 </body>
