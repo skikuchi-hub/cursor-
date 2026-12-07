@@ -1227,11 +1227,11 @@ $('sSave').onclick=()=>{const cd=$('sUrl').value.trim();if(/^[0-9a-f]{6,40}$/i.t
 };
 $('gSave').onclick=async()=>{
   const k=$('gKey').value.trim();
-  if(!connected()){$('sMsg').textContent='先に上の「接続して同期する」で接続してください。';return}
-  if(!k){$('sMsg').textContent='キーの欄が空です。AI Studioで作ったキーを貼ってください。';return}if(!/^[\w.-]{20,120}$/.test(k)){$('sMsg').textContent='キーの形式が違います。前後の空白や文字が混ざっていないか確認してください。';return}
+  if(!connected()){$('sMsg').textContent='先に上の「接続して同期する」で接続してください。';toast('キーを保存できません','先に「接続して同期する」で接続してください','ng');return}
+  if(!k){$('sMsg').textContent='キーの欄が空です。AI Studioで作ったキーを貼ってください。';toast('キーの欄が空です','キーをペーストしてから押してください','ng');return}if(!/^[\w.-]{20,120}$/.test(k)){$('sMsg').textContent='キーの形式が違います。前後の空白や文字が混ざっていないか確認してください。';toast('キーの形式が違います','前後の空白や余計な文字がないか確認してください','ng');return}
   $('sMsg').textContent='キーを保存しています…';
-  try{await call({op:'setkey',key:k});$('gKey').value='';$('sMsg').textContent='キーを保存しました。食事の写真から計算できます。'}
-  catch(e){$('sMsg').textContent='保存できませんでした。接続を確認してください。'}
+  try{await call({op:'setkey',key:k});$('gKey').value='';$('sMsg').textContent='キーを保存しました。食事の写真から計算できます。';toast('キーを保存しました ✓','食事の写真から計算できます')}
+  catch(e){$('sMsg').textContent='保存できませんでした。接続を確認してください。';toast('保存できませんでした','接続を確認してください','ng')}
 };
 $('bkOut').onclick=()=>{
   const blob=new Blob([JSON.stringify({entries:U,body:BODY,meals:MEALS.map(m=>{const c=Object.assign({},m);delete c.img;delete c.ph;return c})},null,1)],{type:'application/json'});
@@ -1969,7 +1969,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261207160137';
+const BUILD='20261207160830';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
