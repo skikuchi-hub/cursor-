@@ -688,9 +688,9 @@ body::before{z-index:9999;background:#050506}
     <div class="mrow" id="mTime"><button type="button" class="chp" data-t="朝">朝</button><button type="button" class="chp" data-t="昼">昼</button><button type="button" class="chp" data-t="夜">夜</button><button type="button" class="chp" data-t="間食">間食</button></div>
     <div class="mq"><input id="mQ" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" placeholder="店名+メニュー(例: ココイチ ポークカレー)"><button type="button" id="mQGo">検索</button></div>
     <div id="mQR"></div>
-    <details class="rl" id="mMan"><summary id="mManT">手入力で追加</summary>
-      <div class="mm2"><input id="mMn" type="text" maxlength="40" autocomplete="off" placeholder="名前(例: 半熟卵2個)">
-      <input id="mMk" type="number" inputmode="numeric" min="1" max="4000" placeholder="kcal"><input id="mMp" type="number" inputmode="decimal" min="0" max="300" step="0.1" placeholder="タンパク質g">
+    <details class="rl" id="mMan"><summary id="mManT">名前だけで追加(自動計算)</summary>
+      <div class="mm2"><input id="mMn" type="text" maxlength="40" autocomplete="off" placeholder="商品名・食べ物名(例: 半熟卵2個)">
+      <input id="mMk" type="number" inputmode="numeric" min="1" max="4000" placeholder="kcal(空欄で自動計算)"><input id="mMp" type="number" inputmode="decimal" min="0" max="300" step="0.1" placeholder="P g(空欄で自動)">
       <button type="button" id="mMgo">記録</button><button type="button" id="mMcn" hidden>やめる</button></div>
     </details>
     <label class="pbtn" for="mPh">📷 食事の写真を追加(任意・最大4枚)</label>
@@ -1482,16 +1482,16 @@ async function estMeal(id){
   const m=MEALS.find(x=>x.id===id);if(!m)return;
   m.est='wait';renderMeals();
   try{
-    const imgs=(m.ph||[]).map(imgGet).filter(Boolean);
-    if(!imgs.length)throw new Error('noimg');
+    const imgs=(m.ph||[]).map(imgGet).filter(Boolean),tx=!(m.ph&&m.ph.length);
+    if(!tx&&!imgs.length)throw new Error('noimg');
     if(!connected())throw new Error('noconn');
-    const j=await Promise.race([call({op:'meal',images:imgs,size:m.z||1,memo:m.hint||''}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),90000))]);
-    m.n=j.name;m.k=j.kcal;m.p=j.protein;m.note=j.note||'';delete m.est;delete m.errc;
+    const j=await Promise.race([call(tx?{op:'mealtext',q:m.n}:{op:'meal',images:imgs,size:m.z||1,memo:m.hint||''}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),90000))]);
+    if(!tx)m.n=j.name;m.k=j.kcal;m.p=j.protein;m.note=(tx?'一般的な値で概算 ':'')+(j.note||'');delete m.est;delete m.errc;
     saveMeals();renderMeals();renderCut();
     const tt=dayTot(m.d);toast('計算できました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g  合計 '+comma(Math.round(tt.k))+'kcal');
   }catch(e){
     m.est='err';m.errc=String(e&&e.message||e);saveMeals();renderMeals();
-    const T={nokey:'Geminiのキーが未設定です。「設定」で入力してください',key:'Geminiのキーが無効です。「設定」で入れ直してください',limit:'無料枠の上限です。しばらく待って「再計算」を押してください',nofood:'食事の写真として認識できませんでした。撮り直してください',noconn:'シート連携が未設定です。「設定」で接続してください'}[m.errc];
+    const T={nokey:'Geminiのキーが未設定です。「設定」で入力してください',key:'Geminiのキーが無効です。「設定」で入れ直してください',limit:'無料枠の上限です。しばらく待って「再計算」を押してください',nofood:'食べ物として認識できませんでした。写真を撮り直すか、名前を変えてください',noconn:'シート連携が未設定です。「設定」で接続してください'}[m.errc];
     toast('計算できませんでした',T||'写真は保存済みです。一覧の「再計算」を押してください','ng');
   }
 }
@@ -1510,7 +1510,7 @@ function saveMealNow(){
 $('mGo').onclick=saveMealNow;
 /* 手入力の追加・修正 */
 let mEditId='';
-function manReset(){mEditId='';$('mMn').value='';$('mMk').value='';$('mMp').value='';$('mMgo').textContent='記録';$('mMcn').hidden=true;$('mManT').textContent='手入力で追加'}
+function manReset(){mEditId='';$('mMn').value='';$('mMk').value='';$('mMp').value='';$('mMgo').textContent='記録';$('mMcn').hidden=true;$('mManT').textContent='名前だけで追加(自動計算)'}
 function manEdit(id){
   const m=MEALS.find(x=>x.id===id);if(!m)return;
   mEditId=id;$('mMn').value=m.n||'';$('mMk').value=Math.round(m.k)||'';$('mMp').value=Math.round(m.p*10)/10||'';
@@ -1520,7 +1520,13 @@ function manEdit(id){
 $('mMcn').onclick=manReset;
 $('mMgo').onclick=()=>{
   const k=Math.round(Number($('mMk').value)),p=Math.round(Math.max(0,Number($('mMp').value)||0)*10)/10,n=($('mMn').value||'').trim().slice(0,40);
-  if(!(k>0&&k<=4000)){toast('kcalを入れてください','1〜4000の数字です','ng');return}
+  if(!$('mMk').value.trim()){
+    if(!n){toast('商品名・食べ物名を入れてください','kcalを入れない場合は、名前から自動で計算します','ng');return}
+    if(mEditId){const m=MEALS.find(x=>x.id===mEditId);if(m){m.n=n;m.est='wait';m.note='';saveMeals();renderMeals();estMeal(m.id)}manReset();return}
+    const r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:n,k:0,p:0,est:'wait'};
+    MEALS.push(r);saveMeals();manReset();renderMeals();renderCut();toast('保存しました ✓','「'+n+'」のカロリーを計算しています');estMeal(r.id);return;
+  }
+  if(!(k>0&&k<=4000)){toast('kcalが範囲外です','1〜4000の数字です','ng');return}
   if(!(p>=0&&p<=300)){toast('タンパク質が範囲外です','0〜300gで入れてください','ng');return}
   if(mEditId){
     const m=MEALS.find(x=>x.id===mEditId);
@@ -2107,7 +2113,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261208093637';
+const BUILD='20261208094404';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
