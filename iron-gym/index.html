@@ -532,6 +532,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 .mm2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .mm2 input{min-width:0;box-sizing:border-box;border:0;background:var(--field);color:var(--ink);border-radius:12px;padding:12px;font:inherit;font-size:15px}
 .mm2 #mMn{grid-column:1/3}
+.mm2{grid-template-columns:1fr}.mm2 #mMn{grid-column:auto}
 .mm2 button{border:0;border-radius:12px;padding:12px;font:inherit;font-size:15px;font-weight:700;background:#d4af6a;color:#1a1408;cursor:pointer;touch-action:manipulation}
 .mm2 #mMcn{background:var(--field);color:var(--ink);font-weight:500}
 .mm2 #mMcn[hidden]{display:none}
@@ -690,7 +691,6 @@ body::before{z-index:9999;background:#050506}
     <div id="mQR"></div>
     <details class="rl" id="mMan"><summary id="mManT">名前だけで追加(自動計算)</summary>
       <div class="mm2"><input id="mMn" type="text" maxlength="40" autocomplete="off" placeholder="商品名・食べ物名(例: 半熟卵2個)">
-      <input id="mMk" type="number" inputmode="numeric" min="1" max="4000" placeholder="kcal(空欄で自動計算)"><input id="mMp" type="number" inputmode="decimal" min="0" max="300" step="0.1" placeholder="P g(空欄で自動)">
       <button type="button" id="mMgo">記録</button><button type="button" id="mMcn" hidden>やめる</button></div>
     </details>
     <label class="pbtn" for="mPh">📷 食事の写真を追加(任意・最大4枚)</label>
@@ -1510,32 +1510,20 @@ function saveMealNow(){
 $('mGo').onclick=saveMealNow;
 /* 手入力の追加・修正 */
 let mEditId='';
-function manReset(){mEditId='';$('mMn').value='';$('mMk').value='';$('mMp').value='';$('mMgo').textContent='記録';$('mMcn').hidden=true;$('mManT').textContent='名前だけで追加(自動計算)'}
+function manReset(){mEditId='';$('mMn').value='';$('mMgo').textContent='記録';$('mMcn').hidden=true;$('mManT').textContent='名前だけで追加(自動計算)'}
 function manEdit(id){
   const m=MEALS.find(x=>x.id===id);if(!m)return;
-  mEditId=id;$('mMn').value=m.n||'';$('mMk').value=Math.round(m.k)||'';$('mMp').value=Math.round(m.p*10)/10||'';
-  $('mMgo').textContent='更新する';$('mMcn').hidden=false;$('mManT').textContent='記録を修正中: '+(m.t||'')+' '+(m.n||'');
+  mEditId=id;$('mMn').value=m.n||'';
+  $('mMgo').textContent='この名前で計算し直す';$('mMcn').hidden=false;$('mManT').textContent='記録を修正中: '+(m.t||'')+' '+(m.n||'');
   $('mMan').open=true;$('mMan').scrollIntoView({behavior:'smooth',block:'center'});
 }
 $('mMcn').onclick=manReset;
 $('mMgo').onclick=()=>{
-  const k=Math.round(Number($('mMk').value)),p=Math.round(Math.max(0,Number($('mMp').value)||0)*10)/10,n=($('mMn').value||'').trim().slice(0,40);
-  if(!$('mMk').value.trim()){
-    if(!n){toast('商品名・食べ物名を入れてください','kcalを入れない場合は、名前から自動で計算します','ng');return}
-    if(mEditId){const m=MEALS.find(x=>x.id===mEditId);if(m){m.n=n;m.est='wait';m.note='';saveMeals();renderMeals();estMeal(m.id)}manReset();return}
-    const r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:n,k:0,p:0,est:'wait'};
-    MEALS.push(r);saveMeals();manReset();renderMeals();renderCut();toast('保存しました ✓','「'+n+'」のカロリーを計算しています');estMeal(r.id);return;
-  }
-  if(!(k>0&&k<=4000)){toast('kcalが範囲外です','1〜4000の数字です','ng');return}
-  if(!(p>=0&&p<=300)){toast('タンパク質が範囲外です','0〜300gで入れてください','ng');return}
-  if(mEditId){
-    const m=MEALS.find(x=>x.id===mEditId);
-    if(m){m.k=k;m.p=p;if(n)m.n=n;m.note='手修正';delete m.est;delete m.errc;saveMeals();renderMeals();renderCut();const tt=dayTot(m.d);toast('更新しました ✓',m.n+' '+k+'kcal / P'+p+'g  合計 '+comma(Math.round(tt.k))+'kcal')}
-    manReset();return;
-  }
-  const r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:n||'手入力',k:k,p:p,note:'手入力'};
-  MEALS.push(r);saveMeals();renderMeals();renderCut();manReset();
-  const tt=dayTot(r.d);toast('保存しました ✓',md(r.d)+' '+r.t+' '+r.n+'  合計 '+comma(Math.round(tt.k))+'kcal / P'+Math.round(tt.p)+'g');
+  const n=($('mMn').value||'').trim().slice(0,40);
+  if(!n){toast('商品名・食べ物名を入れてください','名前から自動でカロリーを計算します','ng');return}
+  if(mEditId){const m=MEALS.find(x=>x.id===mEditId);if(m){m.n=n;m.est='wait';m.note='';saveMeals();renderMeals();estMeal(m.id)}manReset();return}
+  const r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:n,k:0,p:0,est:'wait'};
+  MEALS.push(r);saveMeals();manReset();renderMeals();renderCut();toast('保存しました ✓','「'+n+'」のカロリーを計算しています');estMeal(r.id);
 };
 /* チェーン店の公式栄養値を検索(Gemini+Google検索・GAS経由) */
 let mqRes=[];
@@ -2113,7 +2101,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261208094404';
+const BUILD='20261208100026';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
