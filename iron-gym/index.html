@@ -528,6 +528,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 .kwk{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.6}.kwk b{color:var(--ink)}
 .kcl .kpr{margin-top:12px;padding:12px;border-radius:12px;border:1px solid #4a3d20;background:#17140c;font-size:14px;line-height:1.55;display:flex;flex-direction:column;gap:10px}
 .kcl .kpr .bt{display:flex;gap:8px}
+.pprev #mMemo{width:100%;box-sizing:border-box;border:0;background:var(--field);color:var(--ink);border-radius:12px;padding:11px 12px;font:inherit;font-size:14.5px;margin-top:8px}
 .mq{display:flex;gap:6px;margin:4px 0 6px}
 .mq input{flex:1;min-width:0;border:0;background:var(--field);color:var(--ink);border-radius:12px;padding:12px;font:inherit;font-size:15px}
 .mq button{border:0;border-radius:12px;padding:0 16px;font:inherit;font-size:15px;font-weight:700;background:#d4af6a;color:#1a1408;cursor:pointer;touch-action:manipulation}
@@ -682,7 +683,7 @@ body::before{z-index:9999;background:#050506}
     <div id="mQR"></div>
     <label class="pbtn" for="mPh">📷 食事の写真を追加(任意・最大4枚)</label>
     <input id="mPh" type="file" accept="image/*" multiple hidden>
-    <div class="pprev" id="mPrev"><div class="thumbs" id="mThumbs"></div><span id="mPhT"></span><div class="seg" id="mSize"><button type="button" data-z="0.8">少なめ</button><button type="button" class="on" data-z="1">普通盛り</button><button type="button" data-z="1.25">大盛り</button></div></div>
+    <div class="pprev" id="mPrev"><div class="thumbs" id="mThumbs"></div><span id="mPhT"></span><div class="seg" id="mSize"><button type="button" data-z="0.8">少なめ</button><button type="button" class="on" data-z="1">普通盛り</button><button type="button" data-z="1.25">大盛り</button></div><input id="mMemo" type="text" maxlength="100" autocomplete="off" placeholder="補足(任意): 例 ご飯大盛り・鶏むね200g・ドレッシング多め"></div>
         <div class="mrow" id="mCat"><button type="button" class="chp on" data-c="外">外食・買う</button><button type="button" class="chp" data-c="家">家ご飯</button></div>
     <div class="mgrid" id="mTypes"></div>
     <button type="button" id="mGo" disabled></button>
@@ -1424,14 +1425,14 @@ function renderPhotos(){
   $('mPhT').textContent=mPhotos.length?mPhotos.length+'/'+PHMAX+'枚。このまま保存するとカロリーを自動計算します':'';
   if(typeof renderMeals==='function')renderMeals();
 }
-function shrink(f){
+function shrink(f,mx,q){mx=mx||480;q=q||0.55;
   return new Promise((res,rej)=>{
     const u=URL.createObjectURL(f),im=new Image();
     im.onload=()=>{
-      const sc=Math.min(1,480/Math.max(im.width,im.height)),c=document.createElement('canvas');
+      const sc=Math.min(1,mx/Math.max(im.width,im.height)),c=document.createElement('canvas');
       c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));
       c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-      URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.55));
+      URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',q));
     };
     im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('load'))};
     im.src=u;
@@ -1443,7 +1444,7 @@ $('mPh').onchange=async e=>{
   let over=false,bad=false;
   for(const f of fs){
     if(mPhotos.length>=PHMAX){over=true;break}
-    try{mPhotos.push(await shrink(f))}catch(err){bad=true}
+    try{mPhotos.push(await shrink(f,1024,0.72))}catch(err){bad=true}
   }
   renderPhotos();
   if(over)toast('写真は1回の記録に'+PHMAX+'枚までです','超えた分は追加していません','ng');
@@ -1472,13 +1473,13 @@ async function estMeal(id){
     const imgs=(m.ph||[]).map(imgGet).filter(Boolean);
     if(!imgs.length)throw new Error('noimg');
     if(!connected())throw new Error('noconn');
-    const j=await Promise.race([call({op:'meal',images:imgs,size:m.z||1}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),60000))]);
+    const j=await Promise.race([call({op:'meal',images:imgs,size:m.z||1,memo:m.hint||''}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),90000))]);
     m.n=j.name;m.k=j.kcal;m.p=j.protein;m.note=j.note||'';delete m.est;delete m.errc;
     saveMeals();renderMeals();renderCut();
     const tt=dayTot(m.d);toast('計算できました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g  合計 '+comma(Math.round(tt.k))+'kcal');
   }catch(e){
     m.est='err';m.errc=String(e&&e.message||e);saveMeals();renderMeals();
-    const T={nokey:'Geminiのキーが未設定です。「設定」で入力してください',key:'Geminiのキーが無効です。「設定」で入れ直してください',limit:'無料枠の上限です。しばらく待って「再計算」を押してください',noconn:'シート連携が未設定です。「設定」で接続してください'}[m.errc];
+    const T={nokey:'Geminiのキーが未設定です。「設定」で入力してください',key:'Geminiのキーが無効です。「設定」で入れ直してください',limit:'無料枠の上限です。しばらく待って「再計算」を押してください',nofood:'食事の写真として認識できませんでした。撮り直してください',noconn:'シート連携が未設定です。「設定」で接続してください'}[m.errc];
     toast('計算できませんでした',T||'写真は保存済みです。一覧の「再計算」を押してください','ng');
   }
 }
@@ -1486,7 +1487,7 @@ function saveMealNow(){
   if(mSel<0&&!mPhotos.length)return;
   const auto=mSel<0,m=auto?['食事',0,0,0]:MT[mSel],z=mzOf(mSel),sp=auto?null:mkp();
   const r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:auto?'写真の食事':(sp?'寿司 '+mP+'枚':m[0]),k:sp?sp[0]:Math.round(m[2]*z),p:sp?sp[1]:Math.round(m[3]*(1+(z-1)*0.2))};
-  if(auto){r.est='wait';r.z=mZ}
+  if(auto){r.est='wait';r.z=mZ;const hn=($('mMemo').value||'').trim().slice(0,100);if(hn)r.hint=hn;$('mMemo').value=''}
   let lost=0;
   if(mPhotos.length){r.ph=[];mPhotos.forEach((s,i)=>{const k=IP+r.id+'-'+i;if(imgPut(k,s))r.ph.push(k);else lost++})}
   MEALS.push(r);saveMeals();mPhotos=[];renderPhotos();mSel=-1;renderMeals();renderCut();
@@ -2070,7 +2071,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261208091747';
+const BUILD='20261208092351';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
