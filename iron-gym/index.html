@@ -2001,16 +2001,16 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
     const el=$('mHist');if(!el)return;
     const N=mhR,now=Date.now(),L=[];
     for(let i=N-1;i>=0;i--){const d=isoD(new Date(now-i*DAY)),t=dayTot(d);L.push({d,k:Math.round(t.k),p:Math.round(t.p)})}
-    const set=new Set(L.map(x=>x.d)),ms=MEALS.filter(m=>set.has(m.d)&&m.est!=='wait'&&m.est!=='err'),lg=L.filter(x=>x.k>0),nl=lg.length;
+    const set=new Set(L.map(x=>x.d)),ms=MEALS.filter(m=>set.has(m.d)&&m.est!=='wait'&&m.est!=='err'),td=isoD(new Date(now)),any=L.some(x=>x.k>0),lg=L.filter(x=>x.k>0&&x.d!==td),nl=lg.length;
     let h='<div class="seg" id="mhSeg">'+[7,30,90].map(n=>'<button type="button" data-r="'+n+'"'+(n===N?' class="on"':'')+'>'+(n===7?'7日':n===30?'30日':'90日')+'</button>').join('')+'</div>';
-    if(!nl){el.innerHTML=h+'<p class="note" style="margin:14px 0 0">この期間の記録はまだありません。食事を保存すると、ここにグラフが出ます。</p>';return}
-    const ak=Math.round(lg.reduce((s,x)=>s+x.k,0)/nl),ap=Math.round(lg.reduce((s,x)=>s+x.p,0)/nl),pOk=lg.filter(x=>x.p>=D.prot).length,kOv=lg.filter(x=>x.k>D.kcal).length;
+    if(!any){el.innerHTML=h+'<p class="note" style="margin:14px 0 0">この期間の記録はまだありません。食事を保存すると、ここにグラフが出ます。</p>';return}
+    const ak=nl?Math.round(lg.reduce((s,x)=>s+x.k,0)/nl):0,ap=nl?Math.round(lg.reduce((s,x)=>s+x.p,0)/nl):0,pOk=lg.filter(x=>x.p>=D.prot).length,kOv=lg.filter(x=>x.k>D.kcal).length;
     h+='<div class="mhs"><div><small>平均カロリー(記録した日)</small><b class="num">'+comma(ak)+'<i>kcal</i></b></div><div><small>平均タンパク質</small><b class="num">'+ap+'<i>g</i></b></div>'+
       '<div><small>タンパク質'+D.prot+'g達成</small><b class="num">'+pOk+'<i>/ '+nl+'日</i></b></div><div><small>'+comma(D.kcal)+'kcal超過</small><b class="num"'+(kOv?' style="color:#ff6b70"':'')+'>'+kOv+'<i>/ '+nl+'日</i></b></div></div>'+
-      '<p class="note" style="margin:6px 0 0">記録した日 '+nl+'/'+N+'日。未記録の日は平均に入れていません。</p>';
+      '<p class="note" style="margin:6px 0 0">平均・達成日数は前日までの記録日 '+nl+'日分。今日と未記録の日は入れていません。</p>';
     h+='<div class="mht">カロリー <small>点線 = 上限 '+comma(D.kcal)+'kcal ・ 赤 = 超過</small></div>'+mhBars(L,D.kcal,'k',v=>v>D.kcal?'#ff6b70':'#d4af6a','カロリー');
     h+='<div class="mht">タンパク質 <small>点線 = 目標 '+D.prot+'g ・ 緑 = 達成</small></div>'+mhBars(L,D.prot,'p',v=>v>=D.prot?'#3ddc97':'#8d8d95','タンパク質');
-    const TT=[['朝','#e6c36e'],['昼','#6fb1a0'],['夜','#7a8cff'],['間食','#c47fb0']],tk=TT.map(t=>ms.filter(m=>m.t===t[0]).reduce((s,m)=>s+m.k,0)),sum=tk.reduce((a,b)=>a+b,0)||1;
+    const msp=ms.filter(m=>m.d!==td),TT=[['朝','#e6c36e'],['昼','#6fb1a0'],['夜','#7a8cff'],['間食','#c47fb0']],tk=TT.map(t=>msp.filter(m=>m.t===t[0]).reduce((s,m)=>s+m.k,0)),sum=tk.reduce((a,b)=>a+b,0)||1;
     h+='<div class="mht">食事タイミング別カロリー <small>期間の合計に占める割合</small></div><div class="mhb">'+TT.map((t,i)=>tk[i]>0?'<i style="width:'+(tk[i]/sum*100).toFixed(1)+'%;background:'+t[1]+'"></i>':'').join('')+'</div><div class="mhl">'+TT.map((t,i)=>'<span><em style="background:'+t[1]+'"></em>'+t[0]+' <b class="num">'+Math.round(tk[i]/sum*100)+'%</b> '+comma(Math.round(tk[i]/nl))+'kcal/日</span>').join('')+'</div>';
     const by={};ms.forEach(m=>{const k=m.n||'(名称なし)';(by[k]=by[k]||{c:0,k:0}).c++;by[k].k+=m.k});
     const top=Object.entries(by).sort((a,b)=>b[1].c-a[1].c||b[1].k-a[1].k).slice(0,5),tm=top.length?top[0][1].c:1;
@@ -2025,7 +2025,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261208090528';
+const BUILD='20261208091110';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
