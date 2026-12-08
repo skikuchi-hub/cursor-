@@ -666,8 +666,7 @@ body::before{z-index:9999;background:#050506}
     <input id="bW" type="hidden"><input id="bF" type="hidden">
     <label for="bD">日付<input id="bD" type="date"></label>
     <label for="bM">筋肉量(kg)<input id="bM" type="number" inputmode="decimal" step="any" min="20" max="90" placeholder="InBodyの値"></label>
-    <label class="pbtn" for="bPh" style="margin:10px 0 4px">📷 正面写真を保存(週1)</label><input id="bPh" type="file" accept="image/*" hidden>
-    <p class="note" id="bPhT" style="margin:0 0 10px"></p>
+    <div style="height:10px"></div>
     <button class="go" type="submit" style="width:100%">筋肉量を保存</button>
     <p class="note" id="bMsg" style="margin:0">筋肉量だけ保存できます。</p>
   </form>
@@ -2005,10 +2004,9 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
     const ms=streak(d=>dset.has(d)),ws=streak(d=>BODY.logs.some(l=>l.d===d));
     h+='<div class="kst"><span>食事記録 <b class="num">'+ms.n+'</b>日連続'+(ms.ok?'':'(今日は未記録)')+'</span><span>体重記録 <b class="num">'+ws.n+'</b>日連続'+(ws.ok?'':'(今日は未測定)')+'</span></div>';
     const wk=weekly(),mon=monOf(new Date()),inW=l=>{const x=P(l.d);return x>=mon};
-    const ph=!!imgGet('gym-front-'+wk.wkKey);
     h+='<div class="kwk">直近7日: 平均 <b class="num">'+(wk.avg==null?'-':comma(wk.avg))+'</b>kcal(記録'+wk.n+'/7日)/ 基準の上限 '+comma(D.kcal)+(wk.avg!=null?(wk.avg>D.kcal?' → <b style="color:#ff6b70">'+comma(wk.avg-D.kcal)+'超過</b>':' → 範囲内'):'')+
       '<br>体重7日平均 <b class="num">'+(wk.ma?fmt(wk.ma.v):'-')+'</b>kg / 計画 <b class="num">'+fmt(wk.pl)+'</b>kg'+(wk.gap!=null?'(差 '+(wk.gap>0?'+':'')+wk.gap.toFixed(1)+'kg)':'')+
-      '<br>今週の正面写真 <b>'+(ph?'済':'未')+'</b></div>';
+      '</div>';
     if(wk.late&&D.dis!==wk.wkKey){
       h+='<div class="kpr">体重が計画より'+wk.gap.toFixed(1)+'kg遅れています。'+(wk.can?'基準の上限を '+comma(D.kcal)+' → <b>'+comma(wk.next)+'</b>kcal に下げますか?':'目標を100kcal下げると '+comma(wk.next)+'kcal となり、基礎代謝('+comma(wk.floor)+'kcal)を下回ります。下げずに、歩数と食事の記録漏れを先に直してください。')+
         '<div class="bt">'+(wk.can?'<button type="button" data-ka="1">承認して−100</button>':'')+'<button type="button" class="g" data-kn="1">今週は見送る</button></div></div>';
@@ -2046,11 +2044,6 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
     if(e.target.closest('[data-kn]')){D.dis=weekly().wkKey;dsave();renderKcl();return}
     if(e.target.closest('[data-ka]')){const w=weekly();if(!w.can)return;D.log.push({d:isoD(new Date()),from:D.kcal,to:w.next});D.kcal=w.next;D.dis='';dsave();dFill();renderMeals();renderCut();toast('目標を '+comma(w.next)+'kcal にしました ✓','基礎代謝 '+comma(w.floor)+'kcal を下回らない範囲です')}
   };
-  /* 正面写真(週1・この端末のみ) */
-  function phSt(){const k='gym-front-'+isoD(monOf(new Date()));$('bPhT').textContent=imgGet(k)?'今週の正面写真: 保存済み':'今週の正面写真: 未保存(週1回、同じ場所・同じ光で撮ります)'}
-  $('bPh').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
-    try{const d=await shrink(f);if(imgPut('gym-front-'+isoD(monOf(new Date())),d)){phSt();renderKcl();toast('正面写真を保存しました ✓','今週分です')}else toast('保存できませんでした','端末の保存容量が不足しています。古い食事の写真を削除してください','ng')}catch(err){toast('読み込めない写真です','別の写真で試してください','ng')}};
-  phSt();
   /* 過去の食事グラフ */
   let mhR=7;
   const WDm=['日','月','火','水','木','金','土'];
@@ -2090,12 +2083,12 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
   $('mHist').onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;mhR=+b.dataset.r||7;renderMH()};
   /* 再描画に連結 */
   const _rm=renderMeals;renderMeals=function(){_rm.apply(this,arguments);try{renderKcl()}catch(e){}try{renderMH()}catch(e){}};
-  const _rc=renderCut;renderCut=function(){_rc.apply(this,arguments);try{$('cut').insertAdjacentHTML('afterbegin',chartHtml());phSt();dOut()}catch(e){}try{renderKcl()}catch(e){}};
+  const _rc=renderCut;renderCut=function(){_rc.apply(this,arguments);try{$('cut').insertAdjacentHTML('afterbegin',chartHtml());dOut()}catch(e){}try{renderKcl()}catch(e){}};
   renderMeals();renderCut();try{renderToday()}catch(e){}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261208101415';
+const BUILD='20261208101629';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
