@@ -662,22 +662,17 @@ body::before{z-index:9999;background:#050506}
   </div>
   <form class="card chk" id="bf" autocomplete="off" style="margin-top:12px">
     <div class="mh2"><b>InBody(ジムの日に測定)</b><span id="bSt"></span></div>
-    <p class="note" style="margin:0 0 8px">ジムに行った日(パーソナルも)は、InBodyを測って入力します。</p>
+    <p class="note" style="margin:0 0 8px">体重と体脂肪率はヘルスケアから自動で入ります。筋肉量とウエストは、測った日に入力します。</p>
+    <input id="bW" type="hidden"><input id="bF" type="hidden">
+    <label for="bD">日付<input id="bD" type="date"></label>
     <div class="row">
-      <label for="bD">日付<input id="bD" type="date"></label>
-      <label for="bW">体重(kg)<input id="bW" type="number" inputmode="decimal" step="any" min="30" max="200" placeholder="78.5"></label>
-    </div>
-    <details class="opt" open><summary>体脂肪・筋肉量・ウエスト</summary>
-    <div class="row">
-      <label for="bF">体脂肪率(%)<input id="bF" type="number" inputmode="decimal" step="any" min="3" max="60" placeholder="任意"></label>
       <label for="bM">筋肉量(kg)<input id="bM" type="number" inputmode="decimal" step="any" min="20" max="90" placeholder="任意"></label>
+      <label for="bS">ウエスト臍位置(cm)<input id="bS" type="number" inputmode="decimal" step="any" min="40" max="200" placeholder="任意"></label>
     </div>
-    <label for="bS">ウエスト臍位置(cm)<input id="bS" type="number" inputmode="decimal" step="any" min="40" max="200" placeholder="任意"></label>
-    </details>
     <label class="pbtn" for="bPh" style="margin:10px 0 4px">📷 正面写真を保存(週1)</label><input id="bPh" type="file" accept="image/*" hidden>
     <p class="note" id="bPhT" style="margin:0 0 10px"></p>
-    <button class="go" type="submit" style="width:100%">体組成を保存</button>
-    <p class="note" id="bMsg" style="margin:0">体重だけでも保存できます。</p>
+    <button class="go" type="submit" style="width:100%">筋肉量・ウエストを保存</button>
+    <p class="note" id="bMsg" style="margin:0">筋肉量かウエストのどちらか一つでも保存できます。</p>
   </form>
 </section>
 <section class="pg" data-pg="meal">
@@ -1674,16 +1669,18 @@ $('blist').onclick=e=>{
 $('bD').value=isoD(NOW);
 $('bf').onsubmit=e=>{
   e.preventDefault();
-  const r={d:$('bD').value,w:numOr($('bW').value),bf:numOr($('bF').value),mu:numOr($('bM').value),ws:numOr($('bS').value)};
+  const d0=$('bD').value,ex=BODY.logs.find(l=>l.d===d0),prev=BODY.logs.filter(l=>l.d<=d0).slice(-1)[0]||BODY.logs[BODY.logs.length-1];
+  const r={d:d0,w:numOr($('bW').value)||(ex&&ex.w)||(prev&&prev.w),bf:numOr($('bF').value),mu:numOr($('bM').value),ws:numOr($('bS').value)};
+  if(r.mu==null&&r.ws==null){$('bMsg').textContent='筋肉量かウエストを入力してください。';return}
   const c=cleanBody({logs:[r]}).logs[0];
-  if(!c){$('bMsg').textContent='日付と体重(30〜200kg)を入力してください。';return}
+  if(!c){$('bMsg').textContent='日付と数値を確認してください。';return}
   const i=BODY.logs.findIndex(l=>l.d===c.d);
   if(i>=0)BODY.logs[i]=Object.assign({},BODY.logs[i],c);else BODY.logs.push(c);
   BODY.logs.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
   saveBody();renderCut();
   ['bW','bF','bM','bS'].forEach(k=>$(k).value='');
   $('bMsg').textContent=md(c.d)+' の体組成を保存しました。';
-  toast('保存しました',md(c.d)+'  '+fmt(c.w)+'kg');
+  toast('保存しました ✓',md(c.d)+(c.mu!=null?'  筋肉量'+fmt(c.mu)+'kg':'')+(c.ws!=null?'  ウエスト'+fmt(c.ws)+'cm':''));
 };
 renderMeals();
 
@@ -2101,7 +2098,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261208100026';
+const BUILD='20261208100610';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
