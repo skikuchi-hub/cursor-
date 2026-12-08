@@ -528,6 +528,23 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area
 .kwk{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.6}.kwk b{color:var(--ink)}
 .kcl .kpr{margin-top:12px;padding:12px;border-radius:12px;border:1px solid #4a3d20;background:#17140c;font-size:14px;line-height:1.55;display:flex;flex-direction:column;gap:10px}
 .kcl .kpr .bt{display:flex;gap:8px}
+.mhs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0 4px}
+.mhs div{background:var(--field);border-radius:12px;padding:10px 12px}
+.mhs small{display:block;font-size:11.5px;color:var(--muted)}
+.mhs b{font-size:19px;font-weight:700}
+.mhs b i{font-style:normal;font-size:12px;font-weight:500;color:var(--muted);margin-left:2px}
+.mht{font-size:14px;font-weight:700;margin:16px 0 4px}
+.mht small{font-weight:500;color:var(--muted);font-size:11.5px;margin-left:4px}
+.mhb{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--field);margin:8px 0 6px}
+.mhb i{display:block;height:100%}
+.mhl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.mhl b{color:var(--ink);font-weight:600}
+.mhl em{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:baseline}
+.mhr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;align-items:center;font-size:13px;margin:7px 0}
+.mhr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mhr u{grid-column:1/3;display:block;height:6px;border-radius:3px;background:var(--field);text-decoration:none;overflow:hidden}
+.mhr u i{display:block;height:100%;background:#d4af6a;border-radius:3px}
+.mhr em{font-style:normal;color:var(--muted);text-align:right;font-size:12px;white-space:nowrap}
 .pch{margin:6px 0 4px}.pch svg{width:100%;height:auto;display:block}
 .pch .lg{display:flex;gap:12px;font-size:11.5px;color:var(--muted);flex-wrap:wrap;margin-top:4px}
 
@@ -660,6 +677,8 @@ body::before{z-index:9999;background:#050506}
     <details class="rl"><summary>使い方</summary><p>写真だけ追加して保存すると、カロリーとタンパク質を自動で概算します(誤差±20%前後)。メニューを選んで保存もできます。写真はこの端末にだけ残ります。</p></details>
     <div class="ml" id="mList"></div>
   </div>
+  <h2 id="s-mh">過去の記録</h2>
+  <div class="card" id="mHist"></div>
 
 </section>
 <section class="pg" data-pg="prog">
@@ -1962,14 +1981,51 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
   $('bPh').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
     try{const d=await shrink(f);if(imgPut('gym-front-'+isoD(monOf(new Date())),d)){phSt();renderKcl();toast('正面写真を保存しました ✓','今週分です')}else toast('保存できませんでした','端末の保存容量が不足しています。古い食事の写真を削除してください','ng')}catch(err){toast('読み込めない写真です','別の写真で試してください','ng')}};
   phSt();
+  /* 過去の食事グラフ */
+  let mhR=7;
+  const WDm=['日','月','火','水','木','金','土'];
+  function mhBars(L,tg,key,colf,unit){
+    const W=340,H=150,pl=34,pr=6,pt=16,pb=22,n=L.length,mx=Math.max(tg*1.2,...L.map(x=>x[key]),1),y=v=>pt+(1-v/mx)*(H-pt-pb),bw=(W-pl-pr)/n,w=Math.max(2,bw*(n<=14?0.62:0.74));
+    let g='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y(0)+'" y2="'+y(0)+'" style="stroke:var(--line)"/>';
+    L.forEach((x,i)=>{
+      const v=x[key],bx=pl+i*bw+(bw-w)/2;
+      if(v>0){g+='<rect x="'+bx.toFixed(1)+'" y="'+y(v).toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+Math.max(1,y(0)-y(v)).toFixed(1)+'" rx="'+(w>6?3:1)+'" style="fill:'+colf(v)+'"/>';
+        if(n<=7)g+='<text x="'+(bx+w/2).toFixed(1)+'" y="'+(y(v)-4).toFixed(1)+'" text-anchor="middle" font-size="10" style="fill:var(--muted)">'+comma(v)+'</text>'}
+      const lab=n<=7?(P(x.d).getDate()+'('+WDm[P(x.d).getDay()]+')'):(i===0||i===n-1||i===Math.floor((n-1)/2))?md(x.d):'';
+      if(lab)g+='<text x="'+(i===0&&n>7?pl:i===n-1&&n>7?W-pr:bx+w/2).toFixed(1)+'" y="'+(H-6)+'" text-anchor="'+(n<=7?'middle':i===0?'start':i===n-1?'end':'middle')+'" font-size="10" style="fill:var(--muted)">'+lab+'</text>';
+    });
+    g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y(tg)+'" y2="'+y(tg)+'" stroke-dasharray="4 3" style="stroke:var(--muted)"/><text x="'+(pl-4)+'" y="'+(y(tg)+3.5)+'" text-anchor="end" font-size="10" style="fill:var(--muted)">'+comma(tg)+'</text>';
+    return '<div class="pch"><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="日別の'+unit+'">'+g+'</svg></div>';
+  }
+  function renderMH(){
+    const el=$('mHist');if(!el)return;
+    const N=mhR,now=Date.now(),L=[];
+    for(let i=N-1;i>=0;i--){const d=isoD(new Date(now-i*DAY)),t=dayTot(d);L.push({d,k:Math.round(t.k),p:Math.round(t.p)})}
+    const set=new Set(L.map(x=>x.d)),ms=MEALS.filter(m=>set.has(m.d)&&m.est!=='wait'&&m.est!=='err'),lg=L.filter(x=>x.k>0),nl=lg.length;
+    let h='<div class="seg" id="mhSeg">'+[7,30,90].map(n=>'<button type="button" data-r="'+n+'"'+(n===N?' class="on"':'')+'>'+(n===7?'7日':n===30?'30日':'90日')+'</button>').join('')+'</div>';
+    if(!nl){el.innerHTML=h+'<p class="note" style="margin:14px 0 0">この期間の記録はまだありません。食事を保存すると、ここにグラフが出ます。</p>';return}
+    const ak=Math.round(lg.reduce((s,x)=>s+x.k,0)/nl),ap=Math.round(lg.reduce((s,x)=>s+x.p,0)/nl),pOk=lg.filter(x=>x.p>=D.prot).length,kOv=lg.filter(x=>x.k>D.kcal).length;
+    h+='<div class="mhs"><div><small>平均カロリー(記録した日)</small><b class="num">'+comma(ak)+'<i>kcal</i></b></div><div><small>平均タンパク質</small><b class="num">'+ap+'<i>g</i></b></div>'+
+      '<div><small>タンパク質'+D.prot+'g達成</small><b class="num">'+pOk+'<i>/ '+nl+'日</i></b></div><div><small>'+comma(D.kcal)+'kcal超過</small><b class="num"'+(kOv?' style="color:#ff6b70"':'')+'>'+kOv+'<i>/ '+nl+'日</i></b></div></div>'+
+      '<p class="note" style="margin:6px 0 0">記録した日 '+nl+'/'+N+'日。未記録の日は平均に入れていません。</p>';
+    h+='<div class="mht">カロリー <small>点線 = 上限 '+comma(D.kcal)+'kcal ・ 赤 = 超過</small></div>'+mhBars(L,D.kcal,'k',v=>v>D.kcal?'#ff6b70':'#d4af6a','カロリー');
+    h+='<div class="mht">タンパク質 <small>点線 = 目標 '+D.prot+'g ・ 緑 = 達成</small></div>'+mhBars(L,D.prot,'p',v=>v>=D.prot?'#3ddc97':'#8d8d95','タンパク質');
+    const TT=[['朝','#e6c36e'],['昼','#6fb1a0'],['夜','#7a8cff'],['間食','#c47fb0']],tk=TT.map(t=>ms.filter(m=>m.t===t[0]).reduce((s,m)=>s+m.k,0)),sum=tk.reduce((a,b)=>a+b,0)||1;
+    h+='<div class="mht">食事タイミング別カロリー <small>期間の合計に占める割合</small></div><div class="mhb">'+TT.map((t,i)=>tk[i]>0?'<i style="width:'+(tk[i]/sum*100).toFixed(1)+'%;background:'+t[1]+'"></i>':'').join('')+'</div><div class="mhl">'+TT.map((t,i)=>'<span><em style="background:'+t[1]+'"></em>'+t[0]+' <b class="num">'+Math.round(tk[i]/sum*100)+'%</b> '+comma(Math.round(tk[i]/nl))+'kcal/日</span>').join('')+'</div>';
+    const by={};ms.forEach(m=>{const k=m.n||'(名称なし)';(by[k]=by[k]||{c:0,k:0}).c++;by[k].k+=m.k});
+    const top=Object.entries(by).sort((a,b)=>b[1].c-a[1].c||b[1].k-a[1].k).slice(0,5),tm=top.length?top[0][1].c:1;
+    if(top.length)h+='<div class="mht">よく食べたもの <small>回数の上位5件</small></div>'+top.map(t=>'<div class="mhr"><span>'+t[0].replace(/[<>&"]/g,'')+'</span><em class="num">'+t[1].c+'回 ・ 平均'+comma(Math.round(t[1].k/t[1].c))+'kcal</em><u><i style="width:'+(t[1].c/tm*100).toFixed(0)+'%"></i></u></div>').join('');
+    el.innerHTML=h;
+  }
+  $('mHist').onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;mhR=+b.dataset.r||7;renderMH()};
   /* 再描画に連結 */
-  const _rm=renderMeals;renderMeals=function(){_rm.apply(this,arguments);try{renderKcl()}catch(e){}};
+  const _rm=renderMeals;renderMeals=function(){_rm.apply(this,arguments);try{renderKcl()}catch(e){}try{renderMH()}catch(e){}};
   const _rc=renderCut;renderCut=function(){_rc.apply(this,arguments);try{$('cut').insertAdjacentHTML('afterbegin',chartHtml());phSt();dOut()}catch(e){}try{renderKcl()}catch(e){}};
   renderMeals();renderCut();try{renderToday()}catch(e){}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261207160830';
+const BUILD='20261208090528';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
