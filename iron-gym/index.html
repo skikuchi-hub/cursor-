@@ -2000,17 +2000,10 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
     h+='<div class="tk"><i'+(rem<0?' class="ov"':'')+' style="width:'+Math.min(100,k/T*100)+'%"></i></div><div class="ksub">摂取 '+comma(k)+' / 上限 '+comma(T)+'kcal</div>';
     const PT=PLAN.prot,pr=Math.round(PT-tot.p);
     h+='<div class="kbig" style="margin-top:14px"><span>たんぱく質</span><b class="num" style="font-size:34px;color:#ff8aa0">'+(pr>0?pr:0)+'</b><span>g 残り / '+PT+'g</span></div>';
-    const cr=carry();
-    h+='<div class="ksub" style="margin-top:8px">繰り越し: 昨日までの累計 '+(cr.bk>0?'+':'')+comma(cr.bk)+'kcal・たんぱく質 '+(cr.bp>0?'+':'')+cr.bp+'g(記録'+cr.n+'日'+(cr.skip?'・記録不足で除外'+cr.skip+'日':'')+')<br>基準 '+comma(D.kcal)+'kcal → 今日 <b style="color:var(--ink)">'+comma(T)+'</b>('+(cr.ak>0?'+':'')+cr.ak+')、たんぱく質 '+D.prot+'g → <b style="color:var(--ink)">'+PT+'</b>g('+(cr.ap>0?'+':'')+cr.ap+')</div>';
     h+='<button type="button" class="kreg" data-go="meal">食事を登録する</button>';
     const lunch=ml.some(m=>m.t==='昼'),dinner=ml.some(m=>m.t==='夜');
     if(lunch&&!dinner)h+='<div class="kdn'+(rem<0?' ov':'')+'">'+(rem<0?'昼までで上限を<b>'+comma(-rem)+'</b>kcal超えています。夜は主菜と野菜だけにします。':'夜に使える残り <b class="num">'+comma(rem)+'</b>kcal'+(rem<500?'<br>500kcal未満です。単品・揚げ物・ご飯大盛りは入りません。':''))+'</div>';
-    const ms=streak(d=>dset.has(d)),ws=streak(d=>BODY.logs.some(l=>l.d===d));
-    h+='<div class="kst"><span>食事記録 <b class="num">'+ms.n+'</b>日連続'+(ms.ok?'':'(今日は未記録)')+'</span><span>体重記録 <b class="num">'+ws.n+'</b>日連続'+(ws.ok?'':'(今日は未測定)')+'</span></div>';
     const wk=weekly(),mon=monOf(new Date()),inW=l=>{const x=P(l.d);return x>=mon};
-    h+='<div class="kwk">直近7日: 平均 <b class="num">'+(wk.avg==null?'-':comma(wk.avg))+'</b>kcal(記録'+wk.n+'/7日)/ 基準の上限 '+comma(D.kcal)+(wk.avg!=null?(wk.avg>D.kcal?' → <b style="color:#ff6b70">'+comma(wk.avg-D.kcal)+'超過</b>':' → 範囲内'):'')+
-      '<br>体重7日平均 <b class="num">'+(wk.ma?fmt(wk.ma.v):'-')+'</b>kg / 計画 <b class="num">'+fmt(wk.pl)+'</b>kg'+(wk.gap!=null?'(差 '+(wk.gap>0?'+':'')+wk.gap.toFixed(1)+'kg)':'')+
-      '</div>';
     if(wk.late&&D.dis!==wk.wkKey){
       h+='<div class="kpr">体重が計画より'+wk.gap.toFixed(1)+'kg遅れています。'+(wk.can?'基準の上限を '+comma(D.kcal)+' → <b>'+comma(wk.next)+'</b>kcal に下げますか?':'目標を100kcal下げると '+comma(wk.next)+'kcal となり、基礎代謝('+comma(wk.floor)+'kcal)を下回ります。下げずに、歩数と食事の記録漏れを先に直してください。')+
         '<div class="bt">'+(wk.can?'<button type="button" data-ka="1">承認して−100</button>':'')+'<button type="button" class="g" data-kn="1">今週は見送る</button></div></div>';
@@ -2092,7 +2085,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261208101751';
+const BUILD='20261208101915';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
