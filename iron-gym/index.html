@@ -547,6 +547,7 @@ input,textarea,select{-webkit-user-select:text;user-select:text}
 .mq button{border:0;border-radius:12px;padding:0 16px;font:inherit;font-size:15px;font-weight:700;background:#d4af6a;color:#1a1408;cursor:pointer;touch-action:manipulation}
 .mq button:disabled{opacity:.5}
 #mQR{margin-bottom:8px}
+#mFqH{font-size:13px;font-weight:800;color:var(--muted);margin:10px 2px 4px}#mFqH[hidden]{display:none}
 #mManT{font-size:13px;color:var(--muted);padding:4px 2px}
 #mQR .qm{font-size:13px;color:var(--muted);padding:4px 2px}
 #mQR .qi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;background:var(--field);border-radius:12px;padding:10px 12px;margin:6px 0}
@@ -692,6 +693,7 @@ body::before{z-index:9999;background:#050506}
     <input id="mPh" type="file" accept="image/*" multiple hidden>
     <div class="pprev" id="mPrev"><div class="thumbs" id="mThumbs"></div><span id="mPhT"></span><div class="seg" id="mSize"><button type="button" data-z="0.8">少なめ</button><button type="button" class="on" data-z="1">普通盛り</button><button type="button" data-z="1.25">大盛り</button></div><input id="mMemo" type="text" maxlength="100" autocomplete="off" placeholder="補足(任意): 例 ご飯大盛り・鶏むね200g・ドレッシング多め"></div>
         <div class="mrow" id="mCat"><button type="button" class="chp on" data-c="外">外食・買う</button><button type="button" class="chp" data-c="家">家ご飯</button></div>
+    <div class="fqh" id="mFqH" hidden>よく食べるもの(タップで記録)</div><div class="mgrid" id="mFreq"></div>
     <div class="mgrid" id="mTypes"></div>
     <button type="button" id="mGo" disabled></button>
     <div id="mSheet" class="sheet" hidden></div>
@@ -1331,9 +1333,9 @@ function planMilestones(){
 
 /* ---------- 食事記録(写真・概算) ---------- */
 const MK='gym-meal-v1';
-const MT=[['寿司','1皿 約100kcal・3枚ずつ選択',1500,60,1,'外'],['パスタ トマトソース','',650,18,0,'外'],['パスタ 和風ソース','きのこ・ツナ・しらす系',620,20,0,'外'],['そば','',400,14,0,'外'],['うどん','',450,14,0,'外'],['ラーメン','',650,22,0,'外'],['つけ麺','',880,28,0,'外'],['担々麺','',820,25,0,'外'],['チキン南蛮定食','',900,40,0,'外'],['カレー','',800,18,0,'外'],['焼肉(赤身300g+ご飯普通)','塩・ナムル付き',1000,65,1,'外'],['チキン南蛮(ご飯半分)','タルタル少なめ',780,38,1,'外'],['コンビニ運転中セット','おにぎり2+サラダチキン+プロテイン',600,45,1,'外'],['ソイラテ','スタバ ベンティ',280,14,1,'外'],['オーツミルクラテ','スタバ ベンティ',330,7,1,'外'],['アイスオレ','カフェ 通常サイズ',160,7,1,'外'],['高タンパク','焼き鳥・刺身・鍋',600,45,0,'外'],
-['ご飯+味噌汁+主菜','焼き魚・肉など',650,35,0,'家'],['自炊・作り置き','鶏むね+ご飯など',650,45,0,'家'],['納豆卵ご飯','',450,18,0,'家'],['丼もの','',750,28,0,'家'],['麺類','',600,20,0,'家'],['家カレー','',800,22,0,'家'],['鍋','',600,40,0,'家'],['サラダ・軽め','',300,15,0,'家'],
-['軽め','サラダ・おにぎり',450,20,0,'*'],['プロテイン','1杯',120,20,1,'*'],['間食','',200,3,0,'*']];
+const MT=[['寿司','1皿 約100kcal・3枚ずつ選択',1500,60,1,'外'],['パスタ 和風ソース','きのこ・ツナ・しらす系',620,20,0,'外'],['ラーメン','',650,22,0,'外'],['コンビニ運転中セット','おにぎり2+サラダチキン+プロテイン',600,45,1,'外'],['ソイラテ','スタバ ベンティ',280,14,1,'外'],['オーツミルクラテ','スタバ ベンティ',330,7,1,'外'],
+['ご飯+味噌汁+主菜','焼き魚・肉など',650,35,0,'家'],['麺類','',600,20,0,'家'],
+['プロテイン','1杯',120,20,1,'*']];
 let mCat='外';
 function mzOf(i){return MT[i]&&MT[i][4]?1:mZ}
 const IMGMAX=60,PHMAX=4,IP='gym-img-';
@@ -1406,6 +1408,24 @@ function renderSheet(){
    '<button type="button" class="scn" data-x="1">キャンセル</button></div>';
   sh.hidden=false;document.body.classList.add('shopen');
 }
+/* よく食べるもの: 直近60日に2回以上記録した(定番カード以外の)名前をカード化 */
+let FQ=[];
+function renderFreq(){
+  const lim=isoD(new Date(Date.now()-60*864e5)),pre=new Set(MT.map(x=>x[0])),mp={};
+  MEALS.forEach(m=>{
+    if(m.d<lim||m.est||!(m.k>0)||(m.ph&&m.ph.length)||!m.n||m.n==='写真の食事'||pre.has(m.n)||/^寿司/.test(m.n))return;
+    const e=mp[m.n]||(mp[m.n]={n:m.n,c:0,d:'',k:0,p:0});e.c++;if(m.d>=e.d){e.d=m.d;e.k=m.k;e.p=m.p}
+  });
+  FQ=Object.values(mp).filter(e=>e.c>=2).sort((a,b)=>b.c-a.c||(a.d<b.d?1:-1)).slice(0,8);
+  $('mFqH').hidden=!FQ.length;
+  $('mFreq').innerHTML=FQ.map((e,i)=>'<button type="button" class="mt" data-f="'+i+'"><b>'+String(e.n).replace(/[&<>"']/g,'')+'</b><span>約'+Math.round(e.k)+'kcal ・ P'+Math.round(e.p)+'g ・ '+e.c+'回</span></button>').join('');
+}
+$('mFreq').onclick=e=>{
+  const b=e.target.closest('[data-f]');if(!b)return;const q=FQ[+b.dataset.f];if(!q)return;
+  const r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:q.n,k:Math.round(q.k),p:Math.round(q.p*10)/10,note:'よく食べるもの'};
+  MEALS.push(r);saveMeals();renderMeals();renderCut();
+  const tt=dayTot(r.d);toast('保存しました ✓',md(r.d)+' '+r.t+' '+r.n+'  合計 '+comma(Math.round(tt.k))+'kcal / P'+Math.round(tt.p)+'g');
+};
 function renderMeals(){
   const td0=curMD(),isT=td0===isoD(new Date()),tot=dayTot(td0),L2=MEALS.filter(m=>m.d===td0);
   [...$('mTime').children].forEach(b=>b.classList.toggle('on',b.dataset.t===mTime));
@@ -1413,6 +1433,7 @@ function renderMeals(){
   renderSheet();
   $('mTypes').innerHTML=MT.map((m,i)=>(m[5]===mCat||m[5]==='*')?'<button type="button" class="mt'+(i===mSel?' on':'')+'" data-i="'+i+'"><b>'+m[0]+'</b><span>'+(m[1]?m[1]+'  ':'')+'約'+Math.round(m[2]*mzOf(i))+'kcal</span></button>':'').join('');
   [...$('mCat').children].forEach(b=>b.classList.toggle('on',b.dataset.c===mCat));
+  try{renderFreq()}catch(e){}
   const go=$('mGo');go.style.display='';
   if(mSel<0&&mPhotos.length){go.disabled=false;go.textContent='保存する  '+mTime+' 写真 → カロリー自動計算'}
   else{go.disabled=true;go.textContent='';go.style.display='none'}
@@ -2120,7 +2141,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261211202621';
+const BUILD='20261211203230';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
