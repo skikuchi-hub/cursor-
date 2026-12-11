@@ -1473,22 +1473,55 @@ $('mSheet').onclick=e=>{
   if(e.target.closest('[data-save]')){saveMealNow();return}
   if(e.target.closest('[data-x]')){mSel=-1;renderMeals()}
 };
+/* 内蔵の一般値表(通信やAIが失敗したときの保険): [キーワード正規表現, kcal, P] */
+const FBT=[[/アジフライ|あじふらい/,850,30],[/唐揚|から揚|からあげ|唐あげ/,950,38],[/生姜焼|しょうが焼|生姜やき/,900,32],[/とんかつ|トンカツ|ロースカツ|ヒレカツ|カツ定/,1000,38],[/チキン南蛮/,1000,36],[/ハンバーグ/,950,32],[/刺身|さしみ|海鮮/,700,38],[/焼き?魚|鮭|さば|サバ|ぶり|ほっけ|塩焼|西京/,700,35],[/煮魚|煮付/,650,30],[/天ぷら|天麩羅|天ぷ/,950,25],[/エビフライ|海老フライ|カキフライ|白身フライ|フライ/,900,28],[/餃子|ぎょうざ/,850,28],[/麻婆|マーボー/,900,28],[/回鍋肉|青椒肉絲|酢豚|八宝菜|中華/,900,28],[/カレー/,850,20],[/カツ丼/,950,32],[/親子丼/,750,30],[/牛丼/,700,22],[/天丼/,800,22],[/海鮮丼|鉄火丼|漬け丼/,650,35],[/ラーメン|らーめん|拉麺/,650,22],[/担々麺|担担麺/,900,26],[/うどん/,450,14],[/そば|蕎麦/,450,18],[/ちゃんぽん|皿うどん/,750,28],[/パスタ|スパゲ/,700,22],[/チャーハン|炒飯/,750,18],[/オムライス/,800,22],[/サンドイッチ/,400,15],[/おにぎり|おむすび/,180,4],[/サラダチキン/,115,24],[/ゆで卵|ゆでたまご|茹で卵/,75,6],[/プロテイン/,120,20]];
+function fbEst(name){
+  const n=String(name||'');let r=null;
+  for(const f of FBT){if(f[0].test(n)){r={k:f[1],p:f[2]};break}}
+  if(!r&&/定食|ランチ|セット/.test(n))r={k:850,p:30};
+  if(!r)return null;
+  if(/特盛|超大盛|ご飯.{0,2}多め/.test(n)){r.k+=320;r.p+=6}else if(/大盛|おおもり|大/.test(n.replace(/大根|大豆|大学|大葉/g,''))&&/盛|ご飯|ライス|めし/.test(n)){r.k+=160;r.p+=3}
+  return r;
+}
 async function estMeal(id){
   const m=MEALS.find(x=>x.id===id);if(!m)return;
+  if(estBusy.has(id))return;estBusy.add(id);
   m.est='wait';renderMeals();
+  const imgs=(m.ph||[]).map(imgGet).filter(Boolean),tx=!(m.ph&&m.ph.length);
+  const fatal={nokey:1,key:1,noconn:1,nofood:1,noimg:1};
+  let j=null,err='';
   try{
-    const imgs=(m.ph||[]).map(imgGet).filter(Boolean),tx=!(m.ph&&m.ph.length);
     if(!tx&&!imgs.length)throw new Error('noimg');
     if(!connected())throw new Error('noconn');
-    const j=await Promise.race([call(tx?{op:'mealtext',q:m.n}:{op:'meal',images:imgs,size:m.z||1,memo:m.hint||''}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),90000))]);
+    for(let a=0;a<3&&!j;a++){
+      try{j=await Promise.race([call(tx?{op:'mealtext',q:m.n}:{op:'meal',images:imgs,size:m.z||1,memo:m.hint||''}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),90000))])}
+      catch(e){err=String(e&&e.message||e);if(fatal[err])break;await new Promise(r=>setTimeout(r,2500))}
+    }
+    if(!j&&!err)err='api';
+  }catch(e){err=String(e&&e.message||e)}
+  estBusy.delete(id);
+  if(j){
     if(!tx)m.n=j.name;m.k=j.kcal;m.p=j.protein;m.note=(tx?'一般的な値で概算 ':'')+(j.note||'');delete m.est;delete m.errc;
     saveMeals();renderMeals();renderCut();
-    const tt=dayTot(m.d);toast('計算できました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g  合計 '+comma(Math.round(tt.k))+'kcal');
-  }catch(e){
-    m.est='err';m.errc=String(e&&e.message||e);saveMeals();renderMeals();
-    const T={nokey:'Geminiのキーが未設定です。「設定」で入力してください',key:'Geminiのキーが無効です。「設定」で入れ直してください',limit:'無料枠の上限です。しばらく待って「再計算」を押してください',nofood:'食事・レシートとして認識できませんでした。撮り直すか、名前を変えてください',noconn:'シート連携が未設定です。「設定」で接続してください'}[m.errc];
-    toast('計算できませんでした',T||'写真は保存済みです。一覧の「再計算」を押してください','ng');
+    const tt=dayTot(m.d);toast('計算できました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g  合計 '+comma(Math.round(tt.k))+'kcal');return;
   }
+  const fb=tx&&err!=='nofood'?fbEst(m.n):null;
+  if(fb){
+    m.k=fb.k;m.p=fb.p;m.note='内蔵の一般値(AI計算に失敗したため) ';delete m.est;delete m.errc;
+    saveMeals();renderMeals();renderCut();
+    toast('一般値で記録しました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g','ok');return;
+  }
+  m.est='err';m.errc=err;saveMeals();renderMeals();
+  const T={nokey:'Geminiのキーが未設定です。「設定」で入力してください',key:'Geminiのキーが無効です。「設定」で入れ直してください',limit:'無料枠の上限です。しばらく待って「再計算」を押してください',nofood:'食事・レシートとして認識できませんでした。撮り直すか、名前を変えてください',noconn:'シート連携が未設定です。「設定」で接続してください'}[err];
+  toast('計算できませんでした',T||'一覧の「再計算」を押してください','ng');
+}
+const estBusy=new Set();
+/* 計算が止まったままの記録を自動で再開(0kcalのまま/計算中のまま) */
+function estResume(){
+  try{
+    const lim=isoD(new Date(Date.now()-3*864e5));
+    MEALS.filter(m=>m.d>=lim&&!estBusy.has(m.id)&&(m.est==='wait'||(!m.est&&!(m.k>0)&&!(m.p>0)&&m.n&&m.n!=='写真の食事'))).slice(0,3).forEach((m,i)=>setTimeout(()=>estMeal(m.id),i*1500));
+  }catch(e){}
 }
 function saveMealNow(){
   if(mSel<0&&!mPhotos.length)return;
@@ -1909,7 +1942,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
       let cs=false;
       Object.keys(r.steps||{}).forEach(d=>{const n=+r.steps[d];if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&n>0&&n>(HSTEPS[d]||0)){HSTEPS[d]=Math.min(99999,Math.round(n));cs=true}});
       if(cs)try{localStorage.setItem(HK,JSON.stringify(HSTEPS))}catch(e){}
-      if(ch||cb||cs){renderMeals();renderCut();toast('シートから復元しました ✓','端末になかった記録を取り込みました')}
+      if(ch||cb||cs){renderMeals();renderCut();toast('シートから復元しました ✓','端末になかった記録を取り込みました');setTimeout(()=>{try{estResume()}catch(e){}},500)}
       const sn2=snap();X0={h:JSON.stringify(sn2),m:sn2.meals.map(m=>m.id),l:sn2.logs.map(l=>l.d),dm:[],dl:[]};ls.set(XK,X0);
     }catch(e){}
     xb=false;
@@ -1919,7 +1952,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
   document.addEventListener('visibilitychange',()=>{if(document.hidden)xrun();else later()});
   window.addEventListener('online',later);
   window.xsyncNow=xrun;
-  later();setTimeout(()=>{try{flush()}catch(e){}},1500);
+  later();setTimeout(()=>{try{flush()}catch(e){}},1500);setTimeout(()=>{try{estResume()}catch(e){}},6000);
 })();
 
 /* ---------- 食事制限(残りkcal・計画ライン・週次判定) ---------- */
@@ -2085,7 +2118,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261209210953';
+const BUILD='20261211201945';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
