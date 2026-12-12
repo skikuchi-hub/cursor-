@@ -540,6 +540,7 @@ input,textarea,select{-webkit-user-select:text;user-select:text}
 .mm2 button{border:0;border-radius:12px;padding:12px;font:inherit;font-size:15px;font-weight:700;background:#d4af6a;color:#1a1408;cursor:pointer;touch-action:manipulation}
 .mm2 #mMcn{background:var(--field);color:var(--ink);font-weight:500}
 .mm2 #mMcn[hidden]{display:none}
+.mm2 .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.mm2 .seg button{padding:9px 4px;font-size:14px;background:var(--field);color:var(--ink);font-weight:600}.mm2 .seg button.on{background:#d4af6a;color:#1a1408}
 .mmb{display:grid;grid-template-columns:1.2fr 1fr;gap:6px}.mm2 .sub{background:var(--field);color:var(--ink);font-weight:600}.mm2 .sub:disabled{opacity:.5}#mManT:empty{display:none}
 #mList .ed{border:0;background:none;color:#d4af6a;font:inherit;font-size:12.5px;padding:0 0 0 8px;cursor:pointer}
 .mq{display:flex;gap:6px;margin:4px 0 6px}
@@ -686,6 +687,7 @@ body::before{z-index:9999;background:#050506}
     <label for="mD">日付<input id="mD" type="date"></label>
     <div class="mrow" id="mTime"><button type="button" class="chp" data-t="朝">朝</button><button type="button" class="chp" data-t="昼">昼</button><button type="button" class="chp" data-t="夜">夜</button><button type="button" class="chp" data-t="間食">間食</button></div>
     <div class="mm2" id="mMan"><input id="mMn" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="食べ物・店名+メニュー(例: アジフライ定食 / ココイチ ポークカレー)">
+      <div class="seg" id="mTz"><button type="button" data-z="少なめ">少なめ</button><button type="button" class="on" data-z="">普通</button><button type="button" data-z="大盛り">大盛り</button><button type="button" data-z="特盛">特盛</button></div>
       <div class="mmb"><button type="button" id="mMgo">記録(自動計算)</button><button type="button" id="mQGo" class="sub">🔍 公式値で記録</button></div><button type="button" id="mMcn" hidden>やめる</button></div>
     <div class="qm" id="mManT"></div>
     <div id="mQR"></div>
@@ -1501,6 +1503,7 @@ function fbEst(name){
   for(const f of FBT){if(f[0].test(n)){r={k:f[1],p:f[2]};break}}
   if(!r&&/定食|ランチ|セット/.test(n))r={k:850,p:30};
   if(!r)return null;
+  if(/少なめ|小盛|ハーフ/.test(n)){r.k=Math.round(r.k*0.8);r.p=Math.round(r.p*0.8);return r}
   if(/特盛|超大盛|ご飯.{0,2}多め/.test(n)){r.k+=320;r.p+=6}else if(/大盛|おおもり|大/.test(n.replace(/大根|大豆|大学|大葉/g,''))&&/盛|ご飯|ライス|めし/.test(n)){r.k+=160;r.p+=3}
   return r;
 }
@@ -1560,7 +1563,7 @@ function saveMealNow(){
 $('mGo').onclick=saveMealNow;
 /* 手入力の追加・修正 */
 let mEditId='';
-function manReset(){mEditId='';$('mMn').value='';$('mMgo').textContent='記録';$('mMcn').hidden=true;$('mManT').textContent=''}
+function manReset(){mEditId='';[...$('mTz').children].forEach((b,i)=>b.classList.toggle('on',i===1));$('mMn').value='';$('mMgo').textContent='記録';$('mMcn').hidden=true;$('mManT').textContent=''}
 function manEdit(id){
   const m=MEALS.find(x=>x.id===id);if(!m)return;
   mEditId=id;$('mMn').value=m.n||'';
@@ -1568,8 +1571,11 @@ function manEdit(id){
   $('mMan').open=true;$('mMan').scrollIntoView({behavior:'smooth',block:'center'});
 }
 $('mMcn').onclick=manReset;
+$('mTz').onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;[...$('mTz').children].forEach(x=>x.classList.toggle('on',x===b))};
 $('mMgo').onclick=()=>{
-  const n=($('mMn').value||'').trim().slice(0,40);
+  let n=($('mMn').value||'').trim().slice(0,34);
+  const zs=($('mTz').querySelector('.on')||{dataset:{z:''}}).dataset.z;
+  if(n&&zs&&!/盛|少なめ|ハーフ/.test(n))n+='('+zs+')';
   if(!n){toast('商品名・食べ物名を入れてください','名前から自動でカロリーを計算します','ng');return}
   if(mEditId){const m=MEALS.find(x=>x.id===mEditId);if(m){m.n=n;m.est='wait';m.note='';saveMeals();renderMeals();estMeal(m.id)}manReset();return}
   const fb0=fbEst(n),r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:n,k:fb0?fb0.k:0,p:fb0?fb0.p:0};
@@ -2141,7 +2147,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261211203230';
+const BUILD='20261212151250';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
