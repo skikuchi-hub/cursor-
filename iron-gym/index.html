@@ -540,6 +540,7 @@ input,textarea,select{-webkit-user-select:text;user-select:text}
 .mm2 button{border:0;border-radius:12px;padding:12px;font:inherit;font-size:15px;font-weight:700;background:#d4af6a;color:#1a1408;cursor:pointer;touch-action:manipulation}
 .mm2 #mMcn{background:var(--field);color:var(--ink);font-weight:500}
 .mm2 #mMcn[hidden]{display:none}
+.pwl{display:grid;gap:6px;margin:8px 0}.pwl button{border:0;border-radius:12px;padding:11px 12px;background:var(--field);color:var(--ink);text-align:left;font:inherit;cursor:pointer;touch-action:manipulation}.pwl button b{display:block;font-size:15px}.pwl button span{display:block;font-size:13px;color:var(--muted);margin-top:2px}.pwl button.on{background:#d4af6a;color:#1a1408}.pwl button.on span{color:#3a2d10}
 .mm2 .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.mm2 .seg button{padding:9px 4px;font-size:14px;background:var(--field);color:var(--ink);font-weight:600}.mm2 .seg button.on{background:#d4af6a;color:#1a1408}
 .mmb{display:grid;grid-template-columns:1.2fr 1fr;gap:6px}.mm2 .sub{background:var(--field);color:var(--ink);font-weight:600}.mm2 .sub:disabled{opacity:.5}#mManT:empty{display:none}
 #mList .ed{border:0;background:none;color:#d4af6a;font:inherit;font-size:12.5px;padding:0 0 0 8px;cursor:pointer}
@@ -1337,7 +1338,7 @@ function planMilestones(){
 const MK='gym-meal-v1';
 const MT=[['寿司','1皿 約100kcal・3枚ずつ選択',1500,60,1,'外'],['パスタ 和風ソース','きのこ・ツナ・しらす系',620,20,0,'外'],['ラーメン','',650,22,0,'外'],['コンビニ運転中セット','おにぎり2+サラダチキン+プロテイン',600,45,1,'外'],['ソイラテ','スタバ ベンティ',280,14,1,'外'],['オーツミルクラテ','スタバ ベンティ',330,7,1,'外'],
 ['ご飯+味噌汁+主菜','焼き魚・肉など',650,35,0,'家'],['麺類','',600,20,0,'家'],
-['プロテイン','1杯',120,20,1,'*']];
+['プロテイン','水サーバーの量とスプーン杯数を選ぶ',211,47,1,'*']];
 let mCat='外';
 function mzOf(i){return MT[i]&&MT[i][4]?1:mZ}
 const IMGMAX=60,PHMAX=4,IP='gym-img-';
@@ -1393,7 +1394,13 @@ function autoPDays(ws,we){
 }
 let mSel=-1,mP=15;
 function sushiOn(){return mSel===0&&MT[0][0]==='寿司'}
-function mkp(){return sushiOn()?[100*mP,4*mP]:null}
+/* プロテイン(ラベル: 水200mlに30g=スプーン約3杯。30g=114kcal/P25.2g。ウォーターサーバー 1杯分約120ml・2杯分約250ml) */
+const PW=[{l:'① 2杯分ボタン',ml:250},{l:'② 2杯分+1杯分ボタン',ml:370},{l:'③ 2杯分+2杯分ボタン',ml:500},{l:'④ 1杯分ボタン',ml:120}];
+let mPw=1;
+function proOn(){return !!MT[mSel]&&MT[mSel][0]==='プロテイン'}
+function pwCalc(i){const w=PW[i],g=w.ml*0.15,sp=Math.round(g/10*4)/4;return{ml:w.ml,g:Math.round(g*10)/10,sp:sp,k:Math.round(g*3.8),p:Math.round(g*0.84*10)/10}}
+function spTxt(n){return (Math.round(n*100)/100).toString().replace(/\.0+$/,'')}
+function mkp(){if(proOn()){const c=pwCalc(mPw);return[c.k,c.p]}return sushiOn()?[100*mP,4*mP]:null}
 let mTime=(()=>{const h=new Date().getHours();return h<10?'朝':h<16?'昼':h<22?'夜':'間食'})(),mZ=1,mPhotos=[];
 function curMD(){const v=$('mD').value;return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:isoD(new Date())}
 
@@ -1404,7 +1411,7 @@ function renderSheet(){
   sh.innerHTML='<div class="sbk" data-x="1"></div><div class="spn" role="dialog" aria-label="'+m[0]+'">'+
    '<div class="sgrab"></div>'+
    '<div class="sttl">'+m[0]+'</div>'+(m[1]?'<div class="ssub">'+m[1]+'</div>':'')+
-   (sp?'<div class="ssub">何枚食べたか(3枚ずつ)</div><div class="pls">'+[3,6,9,12,15,18,21,24,27,30,33,36].map(n=>'<button type="button" data-pl="'+n+'"'+(n===mP?' class="on"':'')+'>'+n+'枚</button>').join('')+'</div>':'')+(fixed?'':'<div class="seg" id="mSz"><button type="button" data-z="0.8"'+(z===0.8?' class="on"':'')+'>少なめ</button><button type="button" data-z="1"'+(z===1?' class="on"':'')+'>普通盛り</button><button type="button" data-z="1.25"'+(z===1.25?' class="on"':'')+'>大盛り</button></div>')+
+   (proOn()?'<div class="ssub">水の出し方(スプーンは付属・1杯約10g)</div><div class="pwl">'+PW.map((w,i)=>{const c=pwCalc(i);return '<button type="button" data-pw="'+i+'"'+(i===mPw?' class="on"':'')+'><b>'+w.l+'</b><span>水'+c.ml+'ml → スプーン '+spTxt(c.sp)+'杯(約'+Math.round(c.g)+'g)</span></button>'}).join('')+'</div>':'')+(sushiOn()?'<div class="ssub">何枚食べたか(3枚ずつ)</div><div class="pls">'+[3,6,9,12,15,18,21,24,27,30,33,36].map(n=>'<button type="button" data-pl="'+n+'"'+(n===mP?' class="on"':'')+'>'+n+'枚</button>').join('')+'</div>':'')+(fixed?'':'<div class="seg" id="mSz"><button type="button" data-z="0.8"'+(z===0.8?' class="on"':'')+'>少なめ</button><button type="button" data-z="1"'+(z===1?' class="on"':'')+'>普通盛り</button><button type="button" data-z="1.25"'+(z===1.25?' class="on"':'')+'>大盛り</button></div>')+
    '<div class="sval"><b class="num">'+comma(k)+'</b><span>kcal</span><i></i><b class="num">'+pr+'</b><span>g タンパク質</span></div>'+
    '<button type="button" class="sgo" data-save="1">'+mTime+'に記録する</button>'+
    '<button type="button" class="scn" data-x="1">キャンセル</button></div>';
@@ -1491,6 +1498,7 @@ $('mTypes').onclick=e=>{
   mSel=+b.dataset.i;renderMeals();
 };
 $('mSheet').onclick=e=>{
+  const pw=e.target.closest('[data-pw]');if(pw){mPw=parseInt(pw.dataset.pw,10)||0;renderMeals();return}
   const pl=e.target.closest('[data-pl]');if(pl){mP=parseInt(pl.dataset.pl,10)||15;renderMeals();return}
   const z=e.target.closest('[data-z]');if(z){mZ=parseFloat(z.dataset.z);renderMeals();return}
   if(e.target.closest('[data-save]')){saveMealNow();return}
@@ -1551,7 +1559,8 @@ function estResume(){
 function saveMealNow(){
   if(mSel<0&&!mPhotos.length)return;
   const auto=mSel<0,m=auto?['食事',0,0,0]:MT[mSel],z=mzOf(mSel),sp=auto?null:mkp();
-  const r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:auto?'写真の食事':(sp?'寿司 '+mP+'枚':m[0]),k:sp?sp[0]:Math.round(m[2]*z),p:sp?sp[1]:Math.round(m[3]*(1+(z-1)*0.2))};
+  const r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:auto?'写真の食事':(sp?(proOn()?'プロテイン '+PW[mPw].ml+'ml':'寿司 '+mP+'枚'):m[0]),k:sp?sp[0]:Math.round(m[2]*z),p:sp?sp[1]:Math.round(m[3]*(1+(z-1)*0.2))};
+  if(proOn()){const c=pwCalc(mPw);r.note='スプーン'+spTxt(c.sp)+'杯(約'+Math.round(c.g)+'g)を水'+c.ml+'mlに'}
   if(auto){r.est='wait';r.z=mZ;const hn=($('mMemo').value||'').trim().slice(0,100);if(hn)r.hint=hn;$('mMemo').value=''}
   let lost=0;
   if(mPhotos.length){r.ph=[];mPhotos.forEach((s,i)=>{const k=IP+r.id+'-'+i;if(imgPut(k,s))r.ph.push(k);else lost++})}
@@ -2147,7 +2156,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261212151250';
+const BUILD='20261212233019';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
