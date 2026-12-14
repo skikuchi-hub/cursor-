@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-07b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-14a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -1050,6 +1050,57 @@ function addPhoto(me, id, data, mime, kind) {
                   "popCount": 9, "score": 4, "note": "…", "competitor": "…" } ] }
    取り込んだファイルは名前の先頭に done_ を付ける（何度実行しても二重にならない） */
 /* 一度だけ自動で行う保守（ローダー経由で push だけで走らせるため。済んだらスクリプト プロパティに記録して二度と走らない） */
+/* 2026-12-14（菊地さん「売上の記録で下の3店舗の売上が倍？に過剰計上されてそうだから確認して直して」）
+   石原さんの 12/2〜12/11 の記録（平尾 BOX・福大 カリーノIII・福大 ミニSP・下山門 カリーノIII・下山門 ミニSP）は、
+   集金せず箱に貯めたお金の合計を「今日数えた売上（今回分）」に入れていたので、前回までの分を含んだ二重計上になっていた
+   （11/30 の記録は正しく、12/2 以降は「前回の記録 ＋ 今回の分」。累計で約 48 万円の過大）。
+   今回分 ＝ その日に数えた箱の合計 − 前回に数えた箱の合計（本人が数えた現金の差。カウンターの差 ×100 円と ±100 円で一致）に直し、
+   記録（_app_db）・巡回ログ・部屋別ログを作り直す。本人の「⚠ 要確認」に出ていた売上の指摘カード（17 件）も消す（直したので）。
+   maintenanceOnce_ から一度だけ実行（ScriptProperties ishiharaSales1214At）。2 回目以降は何もしない */
+var ISHIHARA_FIX_1214 = [   // [記録ID, 今回分 AB, 今回分 CD, 今回分 BOX]（空文字＝その機械には無い欄）
+  ["mx5qf08r3s9ro", "", "", 7600],  ["mx5sf7mgzkl67", "", "", 1200],  ["mx5speu6rcrky", 800, 600, ""],   ["mx5v82cfuou6r", "", "", 2400],  ["mx5vdutpexsev", 1100, 1700, ""],   // 12/2
+  ["mx78ltg7jb8qa", "", "", 4400],  ["mx7bie0ir1id2", "", "", 2200],  ["mx7chixa0y3e1", 500, 1800, ""],  ["mx7dv9596ba00", "", "", 800],   ["mx7e0n452ri0j", 600, 200, ""],     // 12/3
+  ["mxeah81b7luaw", "", "", 27400], ["mxebqkudfjcj5", "", "", 2800],  ["mxect9aczqd2n", 2400, 3700, ""], ["mxeepre19se3g", "", "", 11300], ["mxef13gjzkkor", 9900, 4000, ""],   // 12/8
+  ["mxfqcjctvtavl", "", "", 4500],  ["mxfru714fnpb3", "", "", 500],   ["mxfscxqj934m0", 1100, 100, ""],  ["mxftqj763v4vw", "", "", 900],   ["mxftz9ylb6mof", 1100, 1300, ""],   // 12/9
+  ["mxiev1jfh271b", "", "", 13500], ["mxihv52ip08l1", "", "", 900],   ["mxii8lgs6cd1z", 700, 1100, ""],  ["mxio3m7z42ru3", "", "", 4600]                                        // 12/11
+];
+function fixIshiharaSales1214_() {
+  var sh = dbSheet(), docs = readAllDocs(), n = 0, miss = [], byId = {};
+  docs.weekly.forEach(function (r) { byId[r.id] = r; });
+  var list = ISHIHARA_FIX_1214.filter(function (x) { if (!byId[x[0]]) { miss.push(x[0]); return false; } return true; })
+    .sort(function (a, b) { return String(byId[a[0]].createdAt || "").localeCompare(String(byId[b[0]].createdAt || "")); });   // 古い順（累計を前から積み直す）
+  list.forEach(function (x) {
+    var rec = byId[x[0]], row = findDbRow("weekly", x[0]); if (!row) { miss.push(x[0]); return; }
+    rec.salesMode = "count"; rec.noSales = false;
+    rec.inSales = { sAB: x[1], sCD: x[2], sBox: x[3] };
+    rec.editedAt = nowIso(); rec.editedBy = "管理者（二重計上の補正）";
+    applySalesDelta(rec, docs.weekly); rewriteAutoMoney(rec);
+    sh.getRange(row, 4, 1, 3).setValues([[nowIso(), "fix", JSON.stringify(stripId(rec))]]);
+    rematerialize(rec, docs); n++;
+  });
+  // 同じ店舗・機械で、直した記録より後に登録されたもの（あれば）の累計を 10 分トリガーで作り直す
+  var latest = {};
+  list.forEach(function (x) { var r = byId[x[0]], k = r.store + "|" + r.machine; if (!latest[k] || String(r.createdAt || "") > latest[k]) latest[k] = String(r.createdAt || ""); });
+  Object.keys(latest).forEach(function (k) { var sm = k.split("|"); queueRecompute_(sm[0], sm[1], latest[k]); });
+  // 本人の「⚠ 要確認」に出ている売上の指摘（写真チェックの入力ミス疑いで、確認してほしいことに「売上」とあるもの）を既読にする
+  var fixed = {}; list.forEach(function (x) { fixed[x[0]] = true; });
+  var keys = {}, kc = 0;
+  try {
+    var ps = photoSheet(), xc = photoExtraCol_(ps), last = ps.getLastRow();
+    if (xc && last >= 2) ps.getRange(2, 1, last - 1, xc + 1).getValues().forEach(function (r) {
+      var fid = String(r[6] || ""), at = String(r[8] || "").slice(0, 10), app = String(r[xc - 2] || ""), iss = String(r[xc - 1] || ""), ask = String(r[xc] || "");
+      if (fid && at && fixed[app] && iss === "はい" && /売上/.test(ask)) { keys["weekly/" + app + "/pc:" + fid + ":" + at] = todayStr_(); kc++; }
+    });
+    var who = (byId[list[0] && list[0][0]] || {}).by || "石原里基", sid = "issueDone-" + who;
+    var cur = (docs.settings || []).filter(function (d) { return d.id === sid; })[0] || {};
+    var merged = Object.assign({}, cur.keys || {}, keys), drow = findDbRow("settings", sid), now = nowIso();
+    if (drow) sh.getRange(drow, 4, 1, 3).setValues([[now, "fix", JSON.stringify({ keys: merged })]]);
+    else sh.appendRow(["settings", sid, now, now, "fix", JSON.stringify({ keys: merged })]);
+  } catch (e) { Logger.log("fixIshiharaSales1214 issueDone: " + e); }
+  markMetricsDirty_(); dropCache("photo_checks");
+  return "直した " + n + " 件、指摘カードを消した " + kc + " 件" + (miss.length ? "／見つからない " + miss.join(",") : "");
+}
+function todayStr_() { return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd"); }
 function maintenanceOnce_() {
   var pr = PropertiesService.getScriptProperties();
   if (!pr.getProperty("repairChainAt")) {           // 2026-10-13：景品名が空のまま保存された記録（10/9 下山門ミニSP など）の復元
@@ -1072,6 +1123,9 @@ function maintenanceOnce_() {
   }
   if (!pr.getProperty("exaImgFixAt")) {          // 2026-12-07（依頼㉕）：商品一覧 U 列の画像を画像一覧のファイル名から振り直す（PalVerse 19 商品のずれ）。以後は importPhotoChecks で 1 時間に 1 回
     try { var m10 = fixExaImages_(true); pr.setProperty("exaImgFixAt", nowIso() + " " + String(m10).slice(0, 400)); } catch (e) { Logger.log("fixExaImages: " + e); pr.setProperty("exaImgFixErr", nowIso() + " " + String(e).slice(0, 300)); }
+  }
+  if (!pr.getProperty("ishiharaSales1214At")) {    // 2026-12-14：菊地さん「下の3店舗の売上が倍に過剰計上されてそうだから確認して直して」→ 石原さんの 12/2〜12/11 の 24 件（箱の合計を今回分に入れた二重計上）を直す
+    try { var m11 = fixIshiharaSales1214_(); pr.setProperty("ishiharaSales1214At", nowIso() + " " + String(m11).slice(0, 400)); } catch (e) { Logger.log("fixIshiharaSales1214: " + e); pr.setProperty("ishiharaSales1214Err", nowIso() + " " + String(e).slice(0, 300)); }
   }
   if (!pr.getProperty("taxBasisAt")) {            // 2026-11-13：菊地さん「景品の表示を全て税込に。個店は税込で入力、インフィニティは税抜で混ざっている」→ 個店の単価を税抜に換算して 1 つの基準（D 列＝税抜）にそろえる
     try { var m7 = normalizeMasterTax_(true); pr.setProperty("taxBasisAt", nowIso() + " " + String(m7).slice(0, 300)); } catch (e) { Logger.log("normalizeMasterTax: " + e); }
