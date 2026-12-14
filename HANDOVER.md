@@ -1039,6 +1039,7 @@ HANDOVER.md                  この文書
 - 原因：石原さんは 11/30 の集金後、お金を箱に貯めたまま毎回「箱の合計」を『今日数えた売上（今回分）』に入れていた。12/2〜12/11 の 24 件（平尾 BOX・福大 カリーノIII／ミニSP・下山門 カリーノIII／ミニSP）が「前回の記録＋今回分」の二重計上。合計 610,200 円 → 正しくは 117,700 円（492,500 円の過大）。11/30 以前は正しい。
 - 直し方：`apps-script/Code.gs` の `fixIshiharaSales1214_()`（`ISHIHARA_FIX_1214` に 記録ID と正しい今回分）。今回分 ＝ その日の箱の合計 − 前回の箱の合計（本人が数えた現金の差。カウンターの差×100 円と ±100 円で一致）。`maintenanceOnce_` から一度だけ実行（ScriptProperties `ishiharaSales1214At`、失敗時 `ishiharaSales1214Err`）。古い順に `applySalesDelta`→`rewriteAutoMoney`→_app_db 書き込み→`rematerialize`（巡回ログ・部屋別ログ）。同じ機械の後続記録は `queueRecompute_` で作り直し。本人の要確認に出ていた売上の指摘カード 17 件は `issueDone-石原里基` に既読として入れて消す（12/3 福大 III 補充後の在庫の指摘 1 件は残す）。
 - 1 回目の実行（12/14 17:26）は 10 分トリガーの 6 分制限で 24 件中 20 件（12/9 まで）で止まった。`fixIshiharaSales1214_(budgetMs)` に変更：直した分（editedBy と inSales が一致）は飛ばし、150 秒で打ち切って残りを次回に回す。全部終わったときだけ `ishiharaSales1214At`、途中なら `ishiharaSales1214Progress`。
+- 1 回目が途中で止まったせいで、巡回ログの行が消えたままの記録が 2 件（12/8 平尾 BOX、12/9 下山門 ミニSP。`rematerialize` は削除→追加なので、その間で止まると行が消える）。`rematerializeMissing_(ids)` を足し、`ishiharaSales1214At` が立ったあと一度だけ（`ishiharaSales1214LogAt`）巡回ログに行が無い記録を作り直す。
 - 事前確認：Node で Code.gs を読み込み、実データ（_app_db の weekly）に同じ手順を当てて 24 件すべてが見つかり、合計が 117,700 円になることを確認済み。
 - 残課題：石原さんは引き続き箱に貯めて数えるなら「箱の合計」モードに切り替えてもらう（売上欄の下の切り替え＋最後の集金日）。切り替えないと次回も同じ二重計上になる。
 

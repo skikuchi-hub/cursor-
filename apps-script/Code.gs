@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-14b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-14c";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -1105,6 +1105,17 @@ function fixIshiharaSales1214_(budgetMs) {
   markMetricsDirty_(); dropCache("photo_checks");
   return { done: true, msg: "直した " + n + " 件（済み " + skip + " 件）、指摘カードを消した " + kc + " 件" + (miss.length ? "／見つからない " + miss.join(",") : "") };
 }
+/* 巡回ログに行が無い記録（id の一覧のうち）を作り直す。rematerialize は削除→追加なので、途中で実行が止まると行が消えたままになる */
+function rematerializeMissing_(ids) {
+  var log = ss().getSheetByName("巡回ログ"); if (!log) return "巡回ログなし";
+  var idc = idColumn(log, false); if (!idc) return "ID 列なし";
+  var last = log.getLastRow(), have = {};
+  if (last >= 2) log.getRange(2, idc, last - 1, 1).getValues().forEach(function (r) { have[String(r[0])] = true; });
+  var docs = readAllDocs(), byId = {}; docs.weekly.forEach(function (r) { byId[r.id] = r; });
+  var done = [];
+  ids.forEach(function (id) { if (have[id] || !byId[id]) return; rematerialize(byId[id], docs); done.push(id); });
+  return "作り直した " + done.length + " 件" + (done.length ? "：" + done.join(",") : "");
+}
 function todayStr_() { return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd"); }
 function maintenanceOnce_() {
   var pr = PropertiesService.getScriptProperties();
@@ -1132,6 +1143,9 @@ function maintenanceOnce_() {
   if (!pr.getProperty("ishiharaSales1214At")) {    // 2026-12-14：菊地さん「下の3店舗の売上が倍に過剰計上されてそうだから確認して直して」→ 石原さんの 12/2〜12/11 の 24 件（箱の合計を今回分に入れた二重計上）を直す
     // 1 回の実行は 150 秒まで（10 分トリガー全体の 6 分制限に収める）。残りは次回の実行で続きから。全部終わったときだけ At を立てる
     try { var m11 = fixIshiharaSales1214_(150000); pr.setProperty(m11.done ? "ishiharaSales1214At" : "ishiharaSales1214Progress", nowIso() + " " + String(m11.msg).slice(0, 400)); } catch (e) { Logger.log("fixIshiharaSales1214: " + e); pr.setProperty("ishiharaSales1214Err", nowIso() + " " + String(e).slice(0, 300)); }
+  }
+  if (pr.getProperty("ishiharaSales1214At") && !pr.getProperty("ishiharaSales1214LogAt")) {   // 2026-12-14：上の修正が 6 分制限で途中で止まったとき、巡回ログ・部屋別ログの行が消えたまま（削除→追加の間で止まった）になった記録を作り直す
+    try { var m12 = rematerializeMissing_(ISHIHARA_FIX_1214.map(function (x) { return x[0]; })); pr.setProperty("ishiharaSales1214LogAt", nowIso() + " " + String(m12).slice(0, 300)); } catch (e) { Logger.log("rematerializeMissing: " + e); }
   }
   if (!pr.getProperty("taxBasisAt")) {            // 2026-11-13：菊地さん「景品の表示を全て税込に。個店は税込で入力、インフィニティは税抜で混ざっている」→ 個店の単価を税抜に換算して 1 つの基準（D 列＝税抜）にそろえる
     try { var m7 = normalizeMasterTax_(true); pr.setProperty("taxBasisAt", nowIso() + " " + String(m7).slice(0, 300)); } catch (e) { Logger.log("normalizeMasterTax: " + e); }
