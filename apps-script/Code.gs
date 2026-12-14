@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-14a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-14b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -1064,20 +1064,25 @@ var ISHIHARA_FIX_1214 = [   // [記録ID, 今回分 AB, 今回分 CD, 今回分 
   ["mxfqcjctvtavl", "", "", 4500],  ["mxfru714fnpb3", "", "", 500],   ["mxfscxqj934m0", 1100, 100, ""],  ["mxftqj763v4vw", "", "", 900],   ["mxftz9ylb6mof", 1100, 1300, ""],   // 12/9
   ["mxiev1jfh271b", "", "", 13500], ["mxihv52ip08l1", "", "", 900],   ["mxii8lgs6cd1z", 700, 1100, ""],  ["mxio3m7z42ru3", "", "", 4600]                                        // 12/11
 ];
-function fixIshiharaSales1214_() {
-  var sh = dbSheet(), docs = readAllDocs(), n = 0, miss = [], byId = {};
+var ISHIHARA_FIX_BY = "管理者（二重計上の補正）";
+function fixIshiharaSales1214_(budgetMs) {
+  var sh = dbSheet(), docs = readAllDocs(), n = 0, skip = 0, miss = [], byId = {}, t0 = Date.now(), left = 0;
   docs.weekly.forEach(function (r) { byId[r.id] = r; });
   var list = ISHIHARA_FIX_1214.filter(function (x) { if (!byId[x[0]]) { miss.push(x[0]); return false; } return true; })
     .sort(function (a, b) { return String(byId[a[0]].createdAt || "").localeCompare(String(byId[b[0]].createdAt || "")); });   // 古い順（累計を前から積み直す）
-  list.forEach(function (x) {
-    var rec = byId[x[0]], row = findDbRow("weekly", x[0]); if (!row) { miss.push(x[0]); return; }
-    rec.salesMode = "count"; rec.noSales = false;
-    rec.inSales = { sAB: x[1], sCD: x[2], sBox: x[3] };
-    rec.editedAt = nowIso(); rec.editedBy = "管理者（二重計上の補正）";
+  for (var i = 0; i < list.length; i++) {
+    var x = list[i], rec = byId[x[0]];
+    var want = { sAB: x[1], sCD: x[2], sBox: x[3] };
+    if (rec.editedBy === ISHIHARA_FIX_BY && rec.salesMode === "count" && JSON.stringify(rec.inSales || {}) === JSON.stringify(want)) { skip++; continue; }   // 前回の実行で直した分（1 回 6 分の制限で途中で止まることがある）
+    if (budgetMs && Date.now() - t0 > budgetMs) { left = list.length - i; break; }
+    var row = findDbRow("weekly", x[0]); if (!row) { miss.push(x[0]); continue; }
+    rec.salesMode = "count"; rec.noSales = false; rec.inSales = want;
+    rec.editedAt = nowIso(); rec.editedBy = ISHIHARA_FIX_BY;
     applySalesDelta(rec, docs.weekly); rewriteAutoMoney(rec);
     sh.getRange(row, 4, 1, 3).setValues([[nowIso(), "fix", JSON.stringify(stripId(rec))]]);
     rematerialize(rec, docs); n++;
-  });
+  }
+  if (left) { markMetricsDirty_(); return { done: false, msg: "直した " + n + " 件（済み " + skip + " 件）、残り " + left + " 件は次回" }; }
   // 同じ店舗・機械で、直した記録より後に登録されたもの（あれば）の累計を 10 分トリガーで作り直す
   var latest = {};
   list.forEach(function (x) { var r = byId[x[0]], k = r.store + "|" + r.machine; if (!latest[k] || String(r.createdAt || "") > latest[k]) latest[k] = String(r.createdAt || ""); });
@@ -1098,7 +1103,7 @@ function fixIshiharaSales1214_() {
     else sh.appendRow(["settings", sid, now, now, "fix", JSON.stringify({ keys: merged })]);
   } catch (e) { Logger.log("fixIshiharaSales1214 issueDone: " + e); }
   markMetricsDirty_(); dropCache("photo_checks");
-  return "直した " + n + " 件、指摘カードを消した " + kc + " 件" + (miss.length ? "／見つからない " + miss.join(",") : "");
+  return { done: true, msg: "直した " + n + " 件（済み " + skip + " 件）、指摘カードを消した " + kc + " 件" + (miss.length ? "／見つからない " + miss.join(",") : "") };
 }
 function todayStr_() { return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd"); }
 function maintenanceOnce_() {
@@ -1125,7 +1130,8 @@ function maintenanceOnce_() {
     try { var m10 = fixExaImages_(true); pr.setProperty("exaImgFixAt", nowIso() + " " + String(m10).slice(0, 400)); } catch (e) { Logger.log("fixExaImages: " + e); pr.setProperty("exaImgFixErr", nowIso() + " " + String(e).slice(0, 300)); }
   }
   if (!pr.getProperty("ishiharaSales1214At")) {    // 2026-12-14：菊地さん「下の3店舗の売上が倍に過剰計上されてそうだから確認して直して」→ 石原さんの 12/2〜12/11 の 24 件（箱の合計を今回分に入れた二重計上）を直す
-    try { var m11 = fixIshiharaSales1214_(); pr.setProperty("ishiharaSales1214At", nowIso() + " " + String(m11).slice(0, 400)); } catch (e) { Logger.log("fixIshiharaSales1214: " + e); pr.setProperty("ishiharaSales1214Err", nowIso() + " " + String(e).slice(0, 300)); }
+    // 1 回の実行は 150 秒まで（10 分トリガー全体の 6 分制限に収める）。残りは次回の実行で続きから。全部終わったときだけ At を立てる
+    try { var m11 = fixIshiharaSales1214_(150000); pr.setProperty(m11.done ? "ishiharaSales1214At" : "ishiharaSales1214Progress", nowIso() + " " + String(m11.msg).slice(0, 400)); } catch (e) { Logger.log("fixIshiharaSales1214: " + e); pr.setProperty("ishiharaSales1214Err", nowIso() + " " + String(e).slice(0, 300)); }
   }
   if (!pr.getProperty("taxBasisAt")) {            // 2026-11-13：菊地さん「景品の表示を全て税込に。個店は税込で入力、インフィニティは税抜で混ざっている」→ 個店の単価を税抜に換算して 1 つの基準（D 列＝税抜）にそろえる
     try { var m7 = normalizeMasterTax_(true); pr.setProperty("taxBasisAt", nowIso() + " " + String(m7).slice(0, 300)); } catch (e) { Logger.log("normalizeMasterTax: " + e); }
