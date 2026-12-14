@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-14c";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-14d";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -1065,10 +1065,19 @@ var ISHIHARA_FIX_1214 = [   // [記録ID, 今回分 AB, 今回分 CD, 今回分 
   ["mxiev1jfh271b", "", "", 13500], ["mxihv52ip08l1", "", "", 900],   ["mxii8lgs6cd1z", 700, 1100, ""],  ["mxio3m7z42ru3", "", "", 4600]                                        // 12/11
 ];
 var ISHIHARA_FIX_BY = "管理者（二重計上の補正）";
-function fixIshiharaSales1214_(budgetMs) {
+/* 2026-12-14 夜：同じ日の巡回でも同じ入れ方（箱の合計を今回分に）が続いたので、同じ方法で直す 4 件（12/14 の 3 件と、12/14 に追加された 12/11 下山門 ミニSP） */
+var ISHIHARA_FIX_1214B = [
+  ["mxn2iof776y9u", "", "", 9400],      // 12/14 平尾 BOX：85,600 − 76,200
+  ["mxn4bhqkdmxys", "", "", 2600],      // 12/14 福大 カリーノIII：11,600 − 9,000
+  ["mxn4kdbi7l345", 2100, 1800, ""],    // 12/14 福大 ミニSP：AB 9,100（91001 は打ち間違い）− 7,000、CD 9,500 − 7,700
+  ["mxn7lckuk0svf", 7100, 2000, ""]     // 12/11 下山門 ミニSP（12/14 に追加）：AB 23,600 − 16,500、CD 17,600 − 15,600
+];
+function fixIshiharaSales1214_(budgetMs) { return fixIshiharaSales_(ISHIHARA_FIX_1214, budgetMs); }
+function fixIshiharaSales1214b_(budgetMs) { return fixIshiharaSales_(ISHIHARA_FIX_1214B, budgetMs); }
+function fixIshiharaSales_(FIX, budgetMs) {
   var sh = dbSheet(), docs = readAllDocs(), n = 0, skip = 0, miss = [], byId = {}, t0 = Date.now(), left = 0;
   docs.weekly.forEach(function (r) { byId[r.id] = r; });
-  var list = ISHIHARA_FIX_1214.filter(function (x) { if (!byId[x[0]]) { miss.push(x[0]); return false; } return true; })
+  var list = FIX.filter(function (x) { if (!byId[x[0]]) { miss.push(x[0]); return false; } return true; })
     .sort(function (a, b) { return String(byId[a[0]].createdAt || "").localeCompare(String(byId[b[0]].createdAt || "")); });   // 古い順（累計を前から積み直す）
   for (var i = 0; i < list.length; i++) {
     var x = list[i], rec = byId[x[0]];
@@ -1143,6 +1152,12 @@ function maintenanceOnce_() {
   if (!pr.getProperty("ishiharaSales1214At")) {    // 2026-12-14：菊地さん「下の3店舗の売上が倍に過剰計上されてそうだから確認して直して」→ 石原さんの 12/2〜12/11 の 24 件（箱の合計を今回分に入れた二重計上）を直す
     // 1 回の実行は 150 秒まで（10 分トリガー全体の 6 分制限に収める）。残りは次回の実行で続きから。全部終わったときだけ At を立てる
     try { var m11 = fixIshiharaSales1214_(150000); pr.setProperty(m11.done ? "ishiharaSales1214At" : "ishiharaSales1214Progress", nowIso() + " " + String(m11.msg).slice(0, 400)); } catch (e) { Logger.log("fixIshiharaSales1214: " + e); pr.setProperty("ishiharaSales1214Err", nowIso() + " " + String(e).slice(0, 300)); }
+  }
+  if (pr.getProperty("ishiharaSales1214At") && !pr.getProperty("ishiharaSales1214bAt")) {   // 2026-12-14 夜：同じ日に続いた 4 件も同じ方法で直す
+    try { var m13 = fixIshiharaSales1214b_(150000); pr.setProperty(m13.done ? "ishiharaSales1214bAt" : "ishiharaSales1214bProgress", nowIso() + " " + String(m13.msg).slice(0, 400)); } catch (e) { Logger.log("fixIshiharaSales1214b: " + e); pr.setProperty("ishiharaSales1214bErr", nowIso() + " " + String(e).slice(0, 300)); }
+  }
+  if (pr.getProperty("ishiharaSales1214bAt") && !pr.getProperty("ishiharaSales1214bLogAt")) {
+    try { var m14 = rematerializeMissing_(ISHIHARA_FIX_1214B.map(function (x) { return x[0]; })); pr.setProperty("ishiharaSales1214bLogAt", nowIso() + " " + String(m14).slice(0, 300)); } catch (e) { Logger.log("rematerializeMissing b: " + e); }
   }
   if (pr.getProperty("ishiharaSales1214At") && !pr.getProperty("ishiharaSales1214LogAt")) {   // 2026-12-14：上の修正が 6 分制限で途中で止まったとき、巡回ログ・部屋別ログの行が消えたまま（削除→追加の間で止まった）になった記録を作り直す
     try { var m12 = rematerializeMissing_(ISHIHARA_FIX_1214.map(function (x) { return x[0]; })); pr.setProperty("ishiharaSales1214LogAt", nowIso() + " " + String(m12).slice(0, 300)); } catch (e) { Logger.log("rematerializeMissing: " + e); }
