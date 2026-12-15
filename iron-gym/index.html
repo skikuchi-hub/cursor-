@@ -1373,6 +1373,10 @@ function pruneImgs(){
   all.sort((x,y)=>x[0]<y[0]?-1:1);
   all.slice(0,Math.max(0,all.length-IMGMAX)).forEach(([_,m,k])=>{imgDel(k);m.ph=m.ph.filter(x=>x!==k)});
 }
+/* 削除した記録のID(墓石): 同期の取り違えで削除済みが復活しないよう、シートへ削除を送り続け、取り込みも拒否する */
+const TK='gym-tomb-v1';
+let TOMB=(()=>{try{const a=ls.get(TK,[]);return Array.isArray(a)?a.filter(x=>typeof x==='string').slice(-400):[]}catch(e){return[]}})();
+function tombAdd(id){if(!id||TOMB.includes(id))return;TOMB.push(String(id));if(TOMB.length>400)TOMB=TOMB.slice(-400);try{ls.set(TK,TOMB)}catch(e){}}
 function saveMeals(){
   pruneImgs();
   try{ls.set(MK,MEALS)}catch(e){}
@@ -1628,7 +1632,7 @@ $('mList').onclick=e=>{
   const rb=e.target.closest('[data-re]');if(rb){estMeal(rb.dataset.re);return}
   const b=e.target.closest('[data-md]');if(!b)return;
   const dm=MEALS.find(m=>m.id===b.dataset.md);(dm&&dm.ph||[]).forEach(imgDel);
-  MEALS=MEALS.filter(m=>m.id!==b.dataset.md);saveMeals();renderMeals();renderCut();
+  tombAdd(b.dataset.md);MEALS=MEALS.filter(m=>m.id!==b.dataset.md);saveMeals();renderMeals();renderCut();
 };
 function renderCut(){
   const L=BODY.logs,last=L[L.length-1];
@@ -1964,14 +1968,14 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
     try{
       const sn=snap(),h=JSON.stringify(sn);
       const mi=new Set(sn.meals.map(m=>m.id)),ld=new Set(sn.logs.map(l=>l.d));
-      const dm=X0.dm.concat(X0.m.filter(id=>!mi.has(id))),dl=X0.dl.concat(X0.l.filter(d=>!ld.has(d)));
+      const dm=[...new Set(X0.dm.concat(X0.m.filter(id=>!mi.has(id)),TOMB))],dl=X0.dl.concat(X0.l.filter(d=>!ld.has(d)));
       if(h!==X0.h||dm.length||dl.length){
         await call({op:'xsync',meals:sn.meals,logs:sn.logs,wk:sn.wk,steps:sn.steps,delMeals:dm,delLogs:dl});
         X0={h:h,m:[...mi],l:[...ld],dm:[],dl:[]};ls.set(XK,X0);
       }
       /* シートにあって端末にないものを取り込む */
       const r=await call({op:'xget'});let ch=false;
-      (r.meals||[]).forEach(m=>{if(m&&m.id&&!mi.has(m.id)&&/^\d{4}-\d{2}-\d{2}$/.test(m.d)&&isFinite(m.k)&&isFinite(m.p)){MEALS.push({id:String(m.id),d:m.d,t:m.t,n:m.n,k:+m.k,p:+m.p});mi.add(m.id);ch=ch||'m'}});
+      (r.meals||[]).forEach(m=>{if(m&&m.id&&!mi.has(m.id)&&!TOMB.includes(String(m.id))&&/^\d{4}-\d{2}-\d{2}$/.test(m.d)&&isFinite(m.k)&&isFinite(m.p)){MEALS.push({id:String(m.id),d:m.d,t:m.t,n:m.n,k:+m.k,p:+m.p});mi.add(m.id);ch=ch||'m'}});
       if(ch){saveMeals()}
       const nb=cleanBody({logs:r.logs||[],wk:r.wk||{}});let cb=false;
       nb.logs.forEach(l=>{if(!ld.has(l.d)){BODY.logs.push(l);ld.add(l.d);cb=true}});
@@ -2156,7 +2160,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261212233019';
+const BUILD='20261215182758';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
