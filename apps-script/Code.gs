@@ -20,10 +20,10 @@ var STAFF_SHEET = "スタッフ";
 var ID_HEADER = "アプリID";
 var COLS = ["weekly", "prizes", "expenses", "settings", "sourcing", "stock", "collect"];   // sourcing＝仕入れ候補の判断（見送り／保留／発注）、stock＝在庫整理（棚卸で数えた数）、collect＝集金（店舗ごとの売上確定）
 var TZ = "Asia/Tokyo";
-var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店"];
+var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店", "筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];   // 2026-12-17：ファミマ 3 店を追加
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-14d";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-17a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）

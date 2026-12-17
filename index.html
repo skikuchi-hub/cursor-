@@ -1606,6 +1606,10 @@ const STORES = [
    bench:[28800,53600,55200,47200,31700]},
   {n:"福岡下山門通り店",  kana:"ふくおかしもやまとどおりてん",  biz:"ファミマ", area:"福岡市西区",  machines:["カリーノIII","カリーノミニSP（4人機）"],
    bench:[76900,73600,72500,71700,88800]},
+  // 2026-12-17 追加（菊地さん「アプリに3店舗の追加を」）。ファミマ 3 店。引継ぎ前の実績（bench）は無いのでボス無し（❔）から始まる
+  {n:"筑紫野通比恵町店",  kana:"ちくしのどおりひえまちてん",    biz:"ファミマ", area:"福岡市博多区", machines:["4人機①","4人機②"]},
+  {n:"博多区南五丁目店",  kana:"はかたくみなみごちょうめてん",  biz:"ファミマ", area:"福岡市博多区", machines:["BOX（カリーノ10）"]},
+  {n:"福岡港店",          kana:"ふくおかこうてん",              biz:"ファミマ", area:"福岡市博多区", machines:["4人機①","4人機②"]},
 ];
 /* 店舗の表示順：今月の売上（全員分）が高い順。同額なら あいうえお順 */
 function storesBySales(){
@@ -5304,7 +5308,7 @@ function renderNews(mon){
   const others=fresh.filter(r=>staffOf(r)!==gqWho);
   if (others.length){ const by={}; others.forEach(r=>{ by[staffOf(r)]=(by[staffOf(r)]||0)+1; });
     items.push(`🕹️ ${Object.keys(by).map(w=>`<b>${esc(w)}</b> が ${by[w]}台`).join("、")} 巡回した（${esc(Array.from(new Set(others.map(r=>r.store.replace(/店$/,"")))).join("・"))}）`); }
-  const bad = STORES.filter(s=>{ const r=storeLast(s.n); const d=r?daysSince(r.week):null; return d===null||d>=7; });
+  const bad = STORES.filter(s=>{ const r=storeLast(s.n); return r && daysSince(r.week)>=7; });   // 記録が 1 件も無い店（新店）は「週 1 を割った」には数えない（2026-12-17）
   if (bad.length) items.push(`🔴 <b>${esc(bad.map(s=>s.n.replace(/店$/,"")).join("・"))}</b> が週1を割りそう／割っている`);
   box.hidden = !items.length;
   $("#gqNewsList").innerHTML = items.map(x=>`<li>${x}</li>`).join("");
