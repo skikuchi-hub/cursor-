@@ -1714,15 +1714,15 @@ const VISIT_PAY_DEFAULT = [[/^柳瀬/, 1600]];
 /* 人件費はスタッフに見せない（2026-12-06 菊地さん）。サーバーはスタッフには本人の単価だけ渡し（visitPay.rates＝本人分、paid＝単価のある他の人の名前）、
    アプリも管理者以外では他人の単価を 0 とし、粗利タイル・月次サマリーから人件費を外す（見出しに「人件費を除く」） */
 const laborVisible = () => !!(ME && ME.role==="admin");
-function paidStaff(){ const d = Store.rows("settings").find(r=>r.id==="visitPay"); return (d && Array.isArray(d.paid)) ? d.paid : []; }
+function paidStaff(){ const d = Store.doc("settings","visitPay"); return (d && Array.isArray(d.paid)) ? d.paid : []; }
 function visitRate(who){
   if (!laborVisible() && who!==me()) return 0;                                            // 他人の単価はスタッフには無い
-  const d = Store.rows("settings").find(r=>r.id==="visitPay"); const rates = (d && d.rates) || {};
+  const d = Store.doc("settings","visitPay"); const rates = (d && d.rates) || {};
   if (rates[who]!==undefined && rates[who]!=="") return num(rates[who]);
   const def = VISIT_PAY_DEFAULT.find(([re])=>re.test(who||"")); return def ? def[1] : 0;
 }
 async function setVisitRate(who, yenV){
-  const d = Store.rows("settings").find(r=>r.id==="visitPay") || {rates:{}};
+  const d = Store.doc("settings","visitPay") || {rates:{}};
   const rates = Object.assign({}, d.rates||{}); rates[who] = num(yenV);
   return Store.put("settings","visitPay",{rates});
 }
@@ -1772,7 +1772,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-11-20a";
+const APP_BUILD = "2026-12-17a";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -1959,7 +1959,10 @@ const Store = {
     this.syncAc = (typeof AbortController!=="undefined") ? new AbortController() : null;
     clearTimeout(NET.retryT); try{ renderNetBar(); }catch(e){}
     bootLog(`bootstrap 開始（${seq} 回目）`);
-    try { const started=Date.now(); const r = await api("bootstrap", null, {timeout:BOOT_TIMEOUT, ac:this.syncAc}); if (seq!==this.syncSeq){ bootLog("bootstrap 応答は捨てた（古い世代）"); return; } r.__started=started; this.applyBootstrap(r); checkAppUpdate(); }   // applyBootstrap は例外を外に出さない（段階ごとに囲む）
+    try { const started=Date.now(); const r = await api("bootstrap", (!first && this.ver) ? {ver:this.ver} : null, {timeout:BOOT_TIMEOUT, ac:this.syncAc}); if (seq!==this.syncSeq){ bootLog("bootstrap 応答は捨てた（古い世代）"); return; } r.__started=started;
+      if (r.unchanged){ this.mode="cloud"; this.live=true; NET.fails=0; NET.lastOkAt=Date.now(); NET.took=num(r.took); clearTimeout(NET.retryT); bootLog("変更なし（取り込み・描画を省略）", `${Date.now()-started}ms`); }   // 2026-12-17：前回から何も変わっていなければ、取り込み・描画・キャッシュ保存をしない（1 分ごとの固まりをなくす）
+      else this.applyBootstrap(r);
+      checkAppUpdate(); }   // applyBootstrap は例外を外に出さない（段階ごとに囲む）
     catch(e){
       if (seq!==this.syncSeq) return;                              // 捨てた通信の結果は見ない
       bootLog("⚠ bootstrap 失敗", `${e && e.code} ${e && e.message}`);
@@ -1990,6 +1993,7 @@ const Store = {
     guard("送信待ちの照合", ()=>mergeOutbox());                     // まだ届いていない記録（送信待ち）を重ねる。届いていたら行列から外す
     guard("景品マスタ", ()=>{ applySheetData(r.sheet_master, r.stores); if (r.photo_checks) PHOTO_CHECKS = r.photo_checks; });
     this.mode="cloud"; this.live=true; this.loading=false; this.syncing=false; NET.fails=0; NET.lastOkAt=Date.now(); NET.took=num(r.took); clearTimeout(NET.retryT);
+    this.ver = r.ver || "";                                          // サーバーのデータ版。次の同期で送り、変わっていなければ短い応答で済む（2026-12-17）
     guard("保存先の表示", ()=>this.paintMode()); bootLog("オンライン");
     if (!this.pollT) this.startPolling();
     guard("画面の描画", ()=>renderStaged());                        // 2026-11-19 依頼⑮：開いているタブだけ先に描き、残りは後から 1 つずつ（iPhone で 1 回の長い処理にしない）
@@ -2026,8 +2030,19 @@ const Store = {
   },
   saveLocal(){ try{ localStorage.setItem("crane-lab-v1", JSON.stringify(this.data)); }catch(e){} },
   isLocal(c,id){ const r=(this.data[c]||[]).find(x=>x.id===id); return !!(r&&r._local); },
+  /* 2026-12-17（菊地さん「アプリが重い」）：rows() は呼ぶたびに全件を並べ替えていた。在庫の計算（景品 × 記録 × 枠）の中から何十万回も呼ばれ、
+     起動後の描画で数秒〜十数秒かかっていたので、配列が同じ（参照と件数が同じ）あいだは並べ替えた結果を使い回す。返すのは複製（呼び出し側が並べ替え直しても壊れない） */
   rows(c){
-    return (this.data[c]||[]).slice().sort((a,b)=> String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+    const arr = this.data[c]||[]; const m = this._rowsMemo || (this._rowsMemo = new Map()); const hit = m.get(c);
+    if (hit && hit.arr===arr && hit.len===arr.length) return hit.sorted.slice();
+    const sorted = arr.slice().sort((a,b)=> String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+    m.set(c, {arr, len:arr.length, sorted}); return sorted.slice();
+  },
+  /* id で 1 件引く（設定文書など）。配列が同じあいだは id → 文書の索引を使い回す */
+  doc(c, id){
+    const arr = this.data[c]||[]; const m = this._docMemo || (this._docMemo = new Map()); let hit = m.get(c);
+    if (!hit || hit.arr!==arr || hit.len!==arr.length){ const idx = new Map(); this.rows(c).forEach(r=>{ if (!idx.has(r.id)) idx.set(r.id, r); }); hit = {arr, len:arr.length, idx}; m.set(c, hit); }
+    return hit.idx.get(id) || null;
   },
   online(){ return API_URL && PIN && this.mode==="cloud"; },
   async add(c,obj){
@@ -2103,9 +2118,17 @@ const Store = {
    ページに埋め込んだスナップショット → Apps Script が返す最新（景品マスタタブそのもの）の新しい方を使う。 */
 let SHEET_MASTER = {updatedAt:"", source:"", rows:[]};
 (function(){ try{ const el=document.getElementById("sheetMaster"); if (el) SHEET_MASTER = JSON.parse(el.textContent)||SHEET_MASTER; }catch(e){} })();
-function sheetRows(){ return (SHEET_MASTER.rows||[]).filter(r=>r && r.name); }
-function sheetPrize(name){ return sheetRows().find(r=>r.name===name)||null; }
+let SHEET_MEMO = {src:null, rows:[], byName:new Map()};   // 景品マスタの行は、配列が差し替わるまで同じ（2026-12-17：毎回 filter/find していた）
+function sheetMasterMemo(){ const src = SHEET_MASTER.rows||[]; if (SHEET_MEMO.src!==src){ const rows = src.filter(r=>r && r.name); const byName = new Map(); rows.forEach(r=>{ if (!byName.has(r.name)) byName.set(r.name, r); }); SHEET_MEMO = {src, rows, byName}; } return SHEET_MEMO; }
+function sheetRows(){ return sheetMasterMemo().rows; }
+function sheetPrize(name){ return sheetMasterMemo().byName.get(name)||null; }
+let ALLP_MEMO = {key:null, val:null};
 function allPrizes(){                       // アプリ登録 ＋ シート景品（同名はアプリ登録を優先）。「両方で使う」設定は use を 両方 に
+  const key = [Store.data.prizes, (Store.data.prizes||[]).length, Store.data.settings, (Store.data.settings||[]).length, SHEET_MASTER.rows];   // 変わらないあいだは同じ配列を返す（2026-12-17：描画のたびに何百回も作っていた）
+  if (ALLP_MEMO.key && !ALLP_MEMO.key.some((k,i)=>k!==key[i])) return ALLP_MEMO.val.slice();
+  const val = allPrizesRaw(); ALLP_MEMO = {key, val}; return val.slice();
+}
+function allPrizesRaw(){
   const app = Store.rows("prizes"); const names = new Set(app.map(p=>p.name));
   const both = n => { try { return !!prizeOpt(n).both; } catch(e){ return false; } };
   return app.map(p=> both(p.name) && p.use!=="両方" ? Object.assign({}, p, {use:"両方"}) : p)
@@ -2349,22 +2372,28 @@ function refillUsed(){
   return r;
 }
 /* 景品ごとの設定（スプシは触らず、アプリの設定文書 prizeOpt に持つ）：boxSet＝BOX 1 枠に入れる個数、both＝両方の機械で使う */
-function prizeOpt(name){ const d = Store.rows("settings").find(r=>r.id==="prizeOpt"); return (d && d.opts && d.opts[name]) || {}; }
+function prizeOpt(name){ const d = Store.doc("settings","prizeOpt"); return (d && d.opts && d.opts[name]) || {}; }
 async function setPrizeOpt(name, patch){
-  const d = Store.rows("settings").find(r=>r.id==="prizeOpt") || {opts:{}};
+  const d = Store.doc("settings","prizeOpt") || {opts:{}};
   const opts = Object.assign({}, d.opts||{}); opts[name] = Object.assign({}, opts[name]||{}, patch);
   return Store.put("settings","prizeOpt",{opts});
 }
 /* 同じ景品を 1 つにまとめる（2026-10-30 菊地さん：nici と NICIビーンバッグキーリング売れ筋BEST14 は同じ種類なので数を足して 1 つに）。
    景品ごとの設定 prizeOpt[名前].alias ＝ まとめ先の名前。買った数・払出・調整はまとめ先に合算し、一覧・景品えらびにはまとめ先だけ出す。スプシの景品マスタは触らない */
 function prizeAlias(n){ const o = prizeOpt(n); const a = clean(o.alias||""); return (a && a!==n) ? a : n; }
-function aliasNames(canon){ const d = Store.rows("settings").find(r=>r.id==="prizeOpt"); const o = (d && d.opts) || {}; return Object.keys(o).filter(n=> n!==canon && clean(o[n].alias||"")===canon); }
+function aliasNames(canon){ const d = Store.doc("settings","prizeOpt"); const o = (d && d.opts) || {}; return Object.keys(o).filter(n=> n!==canon && clean(o[n].alias||"")===canon); }
 /* BOX 1 枠に入れる個数（3 個セットなど）。アプリ登録の景品 → 景品ごとの設定 → 1 */
+let SETOF_MEMO = {key:null, map:new Map()};
 function setOf(name){
-  const p = Store.rows("prizes").find(p=>p.name===name); if (p && num(p.boxSet)>1) return Math.round(num(p.boxSet));
-  const o = prizeOpt(name); if (num(o.boxSet)>1) return Math.round(num(o.boxSet));
-  const sh = sheetPrize(name); if (sh && num(sh.boxSet)>1) return Math.round(num(sh.boxSet));
-  return 1;
+  const key = [Store.data.prizes, (Store.data.prizes||[]).length, Store.data.settings, (Store.data.settings||[]).length, SHEET_MASTER.rows];   // これらが変わらないあいだは答えも同じ（2026-12-17）
+  if (!SETOF_MEMO.key || SETOF_MEMO.key.some((k,i)=>k!==key[i])) SETOF_MEMO = {key, map:new Map()};
+  if (SETOF_MEMO.map.has(name)) return SETOF_MEMO.map.get(name);
+  let v = 1;
+  const p = Store.rows("prizes").find(p=>p.name===name);
+  if (p && num(p.boxSet)>1) v = Math.round(num(p.boxSet));
+  else { const o = prizeOpt(name); if (num(o.boxSet)>1) v = Math.round(num(o.boxSet));
+    else { const sh = sheetPrize(name); if (sh && num(sh.boxSet)>1) v = Math.round(num(sh.boxSet)); } }
+  SETOF_MEMO.map.set(name, v); return v;
 }
 /* 枠ごとの「1 枠に入れた個数」（2026-11-12 菊地さん：同じ景品でも 2 個入れる日と 3 個入れる日がある）。
    fset＝この訪問でその枠に入れたときの個数、pset＝着いたときに入っていた景品の個数（前回の fset を引き継ぐ）。
@@ -2391,7 +2420,7 @@ function boxRefillQty(slots){
 }
 /* 棚卸（在庫整理）の調整の合計＝「数えた数 − その時点の計算上の数」の積み上げ */
 function stockDocs(){ const out=[]; Store.rows("stock").forEach(d=>{ (d.items ? d.items : [d]).forEach(it=>out.push({name:clean(it.name), counted:num(it.counted), computed:num(it.computed), delta:num(it.delta), createdAt:d.createdAt||"", by:d.by||d.staff||"", memo:d.memo||it.memo||""})); }); return out; }
-function stockAdj(name){ return stockDocs().filter(d=>d.name===name).reduce((a,d)=>a+d.delta,0); }
+function stockAdj(name){ return stockDocs().filter(d=>d.name===name).reduce((a,d)=>a+d.delta,0); }   // stockDocs は少ない（棚卸の件数）ので素のまま
 function lastCount(name){ return stockDocs().filter(d=>d.name===name).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0]||null; }
 /* 在庫 ＝ 買った数 − 累計払出数 ＋ 棚卸の調整（倉庫＋機械の中の合計。2026-10-15 菊地さん：数えるときは機械の中の分も数える。サーバー側 rebuildStock と同じ式） */
 function stockOf(name){
@@ -4136,7 +4165,7 @@ function dataIssues(){
   return Object.values(g).sort((a,b)=>(a.level==="bad"?0:1)-(b.level==="bad"?0:1) || String(b.rec.createdAt||"").localeCompare(String(a.rec.createdAt||"")));
 }
 const issueKey = x => `${x.col}/${x.id}/${x.kind||""}`;
-function issueDone(){ const d = Store.rows("settings").find(r=>r.id==="issueDone-"+me()); return (d && d.keys) || {}; }
+function issueDone(){ const d = Store.doc("settings","issueDone-"+me()); return (d && d.keys) || {}; }
 async function dismissIssue(keys){                 // 「確認済み」：その指摘を消す（本人の設定として保存。別の端末でも消える）
   const cur = Object.assign({}, issueDone()), day = todayStr();
   keys.forEach(k=>{ cur[k]=day; });
@@ -4175,7 +4204,7 @@ function fillIssueSheet(ov, list){
    毎日のルーティンが読み、なぜ間違えたかを分析して docs/PHOTO_CHECK_LESSONS.md に教訓を書き、同じ見間違いをしないようにする */
 const PC_REASONS = ["写真の見間違い", "景品名が違うだけ（同じ物）", "前回の写真との比べ間違い", "数え間違い", "その他"];
 async function markCorrect(x, reason){
-  const d = Store.rows("settings").find(r=>r.id==="pcFeedback") || {items:[]};
+  const d = Store.doc("settings","pcFeedback") || {items:[]};
   const items = (d.items||[]).filter(it=>daysSince(String(it.at||"").slice(0,10)) <= 90).slice(-99);
   const fids = x.keys.map(k=>(k.match(/\/pc:([^:]+):/)||[])[1]).filter(Boolean);
   const checks = fids.map(f=>{ const c=PHOTO_CHECKS[f]||{}; const p=(x.rec.photos||[]).find(q=>q.fid===f)||{}; return {fid:f, kind:p.kind||"", match:c.match||"", note:c.note||"", ask:c.ask||"", at:c.at||""}; });
@@ -4185,7 +4214,7 @@ async function markCorrect(x, reason){
 }
 /* 「修正完了」：直した記録を共有の設定（issueFixed）に残す。担当の AI（毎日の写真チェックのルーティン）が _app_db から読んで、直っているか確かめる */
 async function markFixed(x){
-  const d = Store.rows("settings").find(r=>r.id==="issueFixed") || {items:[]};
+  const d = Store.doc("settings","issueFixed") || {items:[]};
   const items = (d.items||[]).filter(it=>daysSince(String(it.at||"").slice(0,10)) <= 60).slice(-99);
   items.push({col:x.col, id:x.id, who:me(), at:new Date().toISOString(), when:x.when, msgs:x.msgs, kinds:x.keys});
   await Store.put("settings", "issueFixed", {items});
@@ -4461,20 +4490,29 @@ function boughtQty(name){
   if (!idAware) return app.length ? num(app[0].qty) : rows.reduce((a,r)=>a+num(r.qty),0);
   return app.reduce((a,p)=>a+num(p.qty),0) + rows.filter(r=>!clean(r.appId||"")).reduce((a,r)=>a+num(r.qty),0);
 }
-function stockBreakdownRaw(name){
-  const p = Store.rows("prizes").find(p=>p.name===name);
-  const qty = boughtQty(name);
-  const b = {qty, pays:0, add4p:0, boxUsed:0, ret:0, adj:stockAdj(name), pays4p:0, paysBox:0, ret4p:0, retBox:0};
-  Store.data.weekly.forEach(w=>{
+/* 2026-12-17（菊地さん「アプリが重い」）：以前は景品ごとに全記録を走査していた（景品 270 × 記録 235 × 枠 15）。
+   全記録を 1 回だけ走査して景品ごとの払出・補充・回収をまとめ、記録・景品・設定・景品マスタが変わらないあいだは使い回す */
+let STOCK_MEMO = {key:null, map:new Map()};
+function stockTotalsAll(){
+  const key = [Store.data.weekly, (Store.data.weekly||[]).length, Store.data.prizes, (Store.data.prizes||[]).length, Store.data.settings, (Store.data.settings||[]).length, SHEET_MASTER.rows];
+  if (STOCK_MEMO.key && !STOCK_MEMO.key.some((k,i)=>k!==key[i])) return STOCK_MEMO.map;
+  const map = new Map(); const g = n => { let b=map.get(n); if (!b){ b={pays4p:0, add4p:0, ret4p:0, paysBox:0, retBox:0, boxUsed:0}; map.set(n,b); } return b; };
+  (Store.data.weekly||[]).forEach(w=>{
     (w.rooms||[]).forEach(x=>{ const pr=clean(x.prize), ap=clean(x.addPrize)||pr;
-      if (pr===name && x.pays!==null && x.pays!==undefined && x.pays!=="") b.pays4p+=num(x.pays);
-      if (ap===name && num(x.add)>0) b.add4p+=num(x.add);
-      if (pr===name && num(x.take)>0) b.ret4p+=num(x.take); });
+      if (pr && x.pays!==null && x.pays!==undefined && x.pays!=="") g(pr).pays4p+=num(x.pays);
+      if (ap && num(x.add)>0) g(ap).add4p+=num(x.add);
+      if (pr && num(x.take)>0) g(pr).ret4p+=num(x.take); });
     if ((w.slots||[]).length){
-      w.slots.forEach(sl=>{ if (clean(sl.prize)===name){ if (sl.out) b.paysBox+=slotSet(sl); if (sl.ret) b.retBox+=slotSet(sl); } });   // 入れたときの個数で引く
-      const rf=boxRefillQty(w.slots); if (rf[name]) b.boxUsed += rf[name];
+      w.slots.forEach(sl=>{ const pr=clean(sl.prize); if (pr){ if (sl.out) g(pr).paysBox+=slotSet(sl); if (sl.ret) g(pr).retBox+=slotSet(sl); } });   // 入れたときの個数で引く
+      const rf=boxRefillQty(w.slots); Object.keys(rf).forEach(n=>{ g(n).boxUsed += rf[n]; });
     }
   });
+  STOCK_MEMO = {key, map}; return map;
+}
+function stockBreakdownRaw(name){
+  const qty = boughtQty(name);
+  const t = stockTotalsAll().get(name) || {pays4p:0, add4p:0, ret4p:0, paysBox:0, retBox:0, boxUsed:0};
+  const b = {qty, pays:0, add4p:t.add4p, boxUsed:t.boxUsed, ret:0, adj:stockAdj(name), pays4p:t.pays4p, paysBox:t.paysBox, ret4p:t.ret4p, retBox:t.retBox};
   b.pays = b.pays4p + b.paysBox; b.ret = b.ret4p + b.retBox;
   b.inMach = Math.max(0, b.add4p - b.pays4p - b.ret4p) + Math.max(0, b.boxUsed - b.paysBox - b.retBox);   // 記録から見た「いま機械の中にある数」の目安
   b.left = qty - b.pays + b.adj;                                                                           // 倉庫＋機械の中の合計
@@ -4510,7 +4548,7 @@ function renderStock(){
         <div class="stk-calc">計算上の在庫（倉庫＋機械） <b>${r.calc===null?"—":r.calc}</b>${r.last?`<small>前回 ${jpDate(String(r.last.createdAt).slice(0,10))} に ${r.last.counted} と数えた</small>`:""}${reAgg?reorderChip(r.name):""}</div>
         <input class="numin stk-in" type="text" inputmode="numeric" maxlength="4" placeholder="数えた数" aria-label="${esc(r.name)} の数えた数" value="${esc(STK.v[r.name]||"")}">
         ${dif(r)}
-        <div class="stk-opt">${ME&&ME.role==="admin"&&!r.merged.length?`<label>同じ景品にまとめる <select class="stk-alias" aria-label="${esc(r.name)} をまとめる先"><option value="">（まとめない）</option>${rows.filter(x=>x.name!==r.name&&!x.merged.includes(r.name)).map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join("")}</select></label>`:""}${r.mine?`<label>機械タイプ <select class="stk-use" aria-label="${esc(r.name)} の機械タイプ">${["カリーノ用","4人機用"].map(u=>`<option value="${u}" ${r.rawUse===u?"selected":""}>${u}</option>`).join("")}</select></label>`:""}<label>BOX 1枠 <input class="stk-set" type="text" inputmode="numeric" maxlength="2" value="${r.set}" aria-label="${esc(r.name)} の BOX 1枠の個数"> こ</label><label><input class="stk-both" type="checkbox" ${r.kind==="両方"?"checked":""}> 両方の機械で使う</label></div>
+        <div class="stk-opt">${ME&&ME.role==="admin"&&!r.merged.length?`<button type="button" class="chip mini stk-alias-btn">同じ景品にまとめる…</button>`:""}${r.mine?`<label>機械タイプ <select class="stk-use" aria-label="${esc(r.name)} の機械タイプ">${["カリーノ用","4人機用"].map(u=>`<option value="${u}" ${r.rawUse===u?"selected":""}>${u}</option>`).join("")}</select></label>`:""}<label>BOX 1枠 <input class="stk-set" type="text" inputmode="numeric" maxlength="2" value="${r.set}" aria-label="${esc(r.name)} の BOX 1枠の個数"> こ</label><label><input class="stk-both" type="checkbox" ${r.kind==="両方"?"checked":""}> 両方の機械で使う</label></div>
       </div>`).join("") || `<p class="hint" style="padding:10px 12px">該当する景品がありません</p>`}</div>
     <div class="stk-foot"><button type="button" class="save" id="stkSave" ${typed?"":"disabled"}>数えた分を保存（${typed} 件）</button>
       ${typed?`<button type="button" class="chip mini" id="stkClear">入力を消す</button>`:""}
@@ -5493,7 +5531,7 @@ function dailyTarget(){ const g=Store.goal(gqWho); return (g.monthly>0 && g.days
    ③ 答え合わせ：7 日以上前に「やる」と決めたことが実際どうなったか（自動判定）と、決断の勝率
    決断は settings/decisions（{items:[{key,kind,text,at,choice,by,meta}]}）。スタッフの画面には出ない */
 const isBossView = () => !!(ME && ME.role==="admin" && gqWho===ME.name);
-function bizGoal(){ const d = Store.rows("settings").find(r=>r.id==="bizGoal"); return {profit: num(d && d.profit)}; }
+function bizGoal(){ const d = Store.doc("settings","bizGoal"); return {profit: num(d && d.profit)}; }
 function monthProfitAll(mon){                        // 全員分の粗利（売上 − 景品原価 − 場所代 − 経費 − 人件費）。月次サマリーと同じ式
   const rows = (Store.data.weekly||[]).filter(r=>monthOf(r.week)===mon);
   const a = agg(rows);
@@ -5501,7 +5539,7 @@ function monthProfitAll(mon){                        // 全員分の粗利（売
   const labor = laborOf(rows);
   return {sales:a.sales, profit:a.gross-ex-labor, n:rows.length};
 }
-function decisionsAll(){ const d = Store.rows("settings").find(r=>r.id==="decisions"); return (d && d.items) || []; }
+function decisionsAll(){ const d = Store.doc("settings","decisions"); return (d && d.items) || []; }
 async function saveDecision(item){
   const items = decisionsAll().filter(it=>daysSince(String(it.at||"").slice(0,10)) <= 90).slice(-199);
   items.push(item);
@@ -6076,6 +6114,11 @@ function wire(){
           if (await Store.update("prizes", r.pid, {use:u})) toast(`${name}：機械タイプを「${u}」に直しました（景品マスタも）`); render(); return; }
       });
       el.addEventListener("click", async e=>{ const c=e.target.closest("[data-stkf]"); if (c){ STK.f=c.dataset.stkf; renderStock(); return; }
+        const ab=e.target.closest(".stk-alias-btn"); if (ab){                                       // 2026-12-17：まとめ先の選択肢（全景品）は押したときだけ作る（以前は 270 行 × 270 候補を毎回描いていて重かった）
+          const row=ab.closest(".stk"), name=row ? row.dataset.stk : ""; const rows=stockRows();
+          const sel=document.createElement("select"); sel.className="stk-alias"; sel.setAttribute("aria-label", `${name} をまとめる先`);
+          sel.innerHTML = `<option value="">（まとめない）</option>` + rows.filter(x=>x.name!==name&&!x.merged.includes(name)).map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join("");
+          const lab=document.createElement("label"); lab.textContent="同じ景品にまとめる "; lab.appendChild(sel); ab.replaceWith(lab); sel.focus(); return; }
         const sp=e.target.closest(".stk-split"); if (sp){ const m=sp.dataset.split; sp.blur(); if (await setPrizeOpt(m,{alias:""})) toast(`「${m}」を分けて元の行に戻しました`); render(); return; }
         if (e.target.closest("#stkSave")) return saveStock();
         if (e.target.closest("#stkClear")){ STK.v={}; renderStock(); return; }

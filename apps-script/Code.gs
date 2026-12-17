@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店", "筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];   // 2026-12-17：ファミマ 3 店を追加
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-17a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-17b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -45,15 +45,19 @@ function doPost(e) {
       return out({ ok: false, error: "unauthorized", message: "PINが違います" });
     }
     switch (String(req.action || "")) {
-      case "bootstrap": { var b = bootstrap(me); if (me.viaPin) b.token = issueToken_(me.name);   // PIN で入ったときだけ端末トークンを発行。以後アプリは PIN ではなくトークンを送る（2026-12-06）
+      case "bootstrap": {
+        // 2026-12-17（菊地さん「アプリが重い」）：アプリは 1 分ごとに bootstrap を送る。前回渡した版（ver）と同じなら、記録を読まずに「変更なし」だけ返す（サーバーも端末も軽くなる）
+        var ver = bootVersion_();
+        if (req.ver && String(req.ver) === ver && !me.viaPin) return out({ ok: true, unchanged: true, ver: ver, time: nowIso(), took: Date.now() - t0 });
+        var b = bootstrap(me); b.ver = ver; if (me.viaPin) b.token = issueToken_(me.name);   // PIN で入ったときだけ端末トークンを発行。以後アプリは PIN ではなくトークンを送る（2026-12-06）
         return out(Object.assign({ ok: true }, b, { took: Date.now() - t0 })); }   // took＝サーバー内でかかった時間（ms）。アプリの window.__dbg.NET で見える
       case "signout": revokeToken_(req.pin); return out({ ok: true });
-      case "add":    return out(withLock(function () { return addDoc(me, req.col, req.rec); }));
-      case "patch":  return out(withLock(function () { return patchDoc(me, req.col, req.id, req.obj); }));
-      case "remove": return out(withLock(function () { return removeDoc(me, req.col, req.id); }));
-      case "put":    return out(withLock(function () { return putDoc(me, req.col, req.id, req.obj); }));
-      case "photo":  return out(withLock(function () { return addPhoto(me, req.id, req.data, req.mime, req.kind); }));
-      case "update": return out(withLock(function () { return updateDoc(me, req.col, req.id, req.obj); }));
+      case "add":    return out(bumped_(withLock(function () { return addDoc(me, req.col, req.rec); })));
+      case "patch":  return out(bumped_(withLock(function () { return patchDoc(me, req.col, req.id, req.obj); })));
+      case "remove": return out(bumped_(withLock(function () { return removeDoc(me, req.col, req.id); })));
+      case "put":    return out(bumped_(withLock(function () { return putDoc(me, req.col, req.id, req.obj); })));
+      case "photo":  return out(bumped_(withLock(function () { return addPhoto(me, req.id, req.data, req.mime, req.kind); })));
+      case "update": return out(bumped_(withLock(function () { return updateDoc(me, req.col, req.id, req.obj); })));
       case "cleanupPreview": requireAdmin_(me); return out(Object.assign({ ok: true }, cleanupMaster(me, true)));
       case "applyCleanup":   requireAdmin_(me); return out(withLock(function () { return Object.assign({ ok: true }, cleanupMaster(me, false)); }));
       case "sourcing":       requireSourcing(me); return out(Object.assign({ ok: true }, readSourcing(!!req.force)));
@@ -69,6 +73,18 @@ function doPost(e) {
   }
 }
 
+/* データ版（2026-12-17）：記録・設定・写真が変わるたびに進める。アプリは bootstrap に前回の版を添えて送り、同じなら「変更なし」の短い応答で済ませる */
+var DB_VER_KEY = "dbVersion";
+function bumpDbVersion_() { try { PropertiesService.getScriptProperties().setProperty(DB_VER_KEY, nowIso() + "/" + Math.random().toString(36).slice(2, 8)); } catch (e) {} }
+function dbVersion_() { try { return PropertiesService.getScriptProperties().getProperty(DB_VER_KEY) || ""; } catch (e) { return ""; } }
+function bumped_(result) { bumpDbVersion_(); return result; }
+function hash_(str) { var h = 5381; for (var i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0; return h.toString(36); }
+/* 起動データの版 ＝ 記録の版 ＋ 景品マスタ・引継ぎ前実績・写真チェック・スタッフ一覧の指紋（キャッシュ中の値から計算するので、各キャッシュの期限内に変わる） */
+function bootVersion_() {
+  var sm = cachedJson("sheet_master", 120, readPrizeMaster), st = cachedJson("stores", 300, readPastStores), pc = cachedJson("photo_checks", 300, readPhotoChecks);
+  var fp = hash_(JSON.stringify([staffNames(), (sm && sm.rows) || [], st || {}, pc || {}]));
+  return dbVersion_() + "|" + fp;
+}
 function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -507,7 +523,7 @@ function processPendingRecompute_() {
       var sm = k.split("|");
       if (Date.now() - t0 > 240000) { queueRecompute_(sm[0], sm[1], q[k]); return; }   // 時間切れの分は次回へ戻す
       recomputeLater_(sm[0], sm[1], q[k], "", docs, 230000 - (Date.now() - t0));
-      done.push(k);
+      done.push(k); bumpDbVersion_();
     });
   });
   var msg = nowIso() + " " + done.join(", ") + " " + Math.round((Date.now() - t0) / 1000) + "s";
@@ -1091,6 +1107,7 @@ function fixIshiharaSales_(FIX, budgetMs) {
     sh.getRange(row, 4, 1, 3).setValues([[nowIso(), "fix", JSON.stringify(stripId(rec))]]);
     rematerialize(rec, docs); n++;
   }
+  if (n) bumpDbVersion_();
   if (left) { markMetricsDirty_(); return { done: false, msg: "直した " + n + " 件（済み " + skip + " 件）、残り " + left + " 件は次回" }; }
   // 同じ店舗・機械で、直した記録より後に登録されたもの（あれば）の累計を 10 分トリガーで作り直す
   var latest = {};
@@ -1123,6 +1140,7 @@ function rematerializeMissing_(ids) {
   var docs = readAllDocs(), byId = {}; docs.weekly.forEach(function (r) { byId[r.id] = r; });
   var done = [];
   ids.forEach(function (id) { if (have[id] || !byId[id]) return; rematerialize(byId[id], docs); done.push(id); });
+  if (done.length) bumpDbVersion_();
   return "作り直した " + done.length + " 件" + (done.length ? "：" + done.join(",") : "");
 }
 function todayStr_() { return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd"); }
@@ -1637,7 +1655,7 @@ function importPhotoChecks() {
     f.setName("done_" + name); n++;
   }
   PropertiesService.getScriptProperties().setProperty("photoChecksAt", String(Date.now()));
-  if (m > 0) dropCache("photo_checks");
+  if (m > 0) { dropCache("photo_checks"); bumpDbVersion_(); }
   try { syncStockSheet_(); rebuildStock(); } catch (e) { Logger.log("在庫整理: " + e); }   // 在庫整理タブの手入力を取り込み、在庫を作り直す
   try { rebuildStockAcct(); } catch (e) { Logger.log("在庫会計: " + e); }                   // 在庫会計タブ（基準日時点の在庫数・単価・棚卸残高）も作り直す（2026-11-19 依頼⑬）
   updateMetricsIfDue();   // 必要指標（在庫）の作り直しも 10 分ごとのトリガーで

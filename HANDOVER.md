@@ -1052,3 +1052,14 @@ HANDOVER.md                  この文書
 - BOX（カリーノ10）の枠数は初回 15（`defaultSlotCount`）。実機の枠数に合わせて初回の訪問で枠数ボタン（−／＋）で直す。
 - 確認：Playwright で起動（サーバーはモック）→ 店舗ボタン 8 店、3 店とも機械を選ぶと記録の画面になる（BOX は type box・枠 15、4人機は type 4p・部屋 4）。エラーなし。
 
+### 2026-12-17 動作を軽くする（菊地さん「アプリが重くて動作が遅くなってきたから動作を軽くして」）
+- 計測（実データ 235 記録・景品 103＋マスタ 166、Playwright で CPU 4 倍遅く）：起動後の「残りのタブの描画」が 36 秒、1 分ごとの同期（bootstrap 690KB → 取り込み → 全描画 → キャッシュ保存）が 6〜8 秒かかっていた。CPU プロファイルの上位は `Store.rows()`（呼ぶたびに全件を並べ替え）と、その中で呼ばれる `prizeOpt`／`setOf`／`sheetRows`／`slotSet`。在庫の計算 `stockBreakdownRaw` が「景品ごとに全記録 × 全枠」を走査していて、そこから何十万回も呼ばれていた。
+- 直したこと（`index.html`、APP_BUILD 2026-12-17a）
+  - `Store.rows(c)`：配列の参照と件数が同じあいだは並べ替えた結果を使い回す（返すのは複製）。`Store.doc(c,id)`：id → 文書の索引（設定文書の取り出し `prizeOpt`・`visitPay`・`issueDone` などはこれに変更）。
+  - `sheetRows()`／`sheetPrize()`：景品マスタの行と name 索引をメモ（`sheetMasterMemo`。既存の `sheetMemo(r)`＝メモ文の整形とは別物）。`setOf()`・`allPrizes()`：記録・景品・設定・マスタが変わらないあいだはメモ。
+  - `stockTotalsAll()`：全記録を 1 回だけ走査して景品ごとの払出・補充・回収をまとめ、`stockBreakdownRaw(name)` はそこから引く（結果は以前と同じ。102 景品の `stockOf` と在庫タブの HTML を新旧で比較して一致を確認）。
+  - 在庫タブの「同じ景品にまとめる」の選択肢（全景品）は、ボタン（`.stk-alias-btn`）を押したときだけ作る。以前は管理者の画面で 164 行 × 164 候補の `<select>` を毎回描いていた（HTML 1.7MB → 0.19MB）。
+  - 同期：`Store.sync` は前回の `ver` を bootstrap に添える。サーバーが `unchanged` を返したら取り込み・描画・キャッシュ保存を省略（10ms）。
+- サーバー（`apps-script/Code.gs`、CODE_BUILD 2026-12-17b）：データ版 `dbVersion`（ScriptProperties）を add／patch／remove／put／update／photo（`bumped_`）と 写真チェックの取り込み・後回しの作り直し・一括修正で進める。`bootVersion_()` ＝ dbVersion ＋ 景品マスタ・引継ぎ前実績・写真チェック・スタッフ一覧の指紋（キャッシュ中の値の hash。各キャッシュの期限 120〜300 秒内に変化が反映）。bootstrap に同じ `ver` が来たら `{unchanged:true}` だけ返す（`readAllDocs` を読まない）。PIN で入った直後は常に全部返す。
+- 結果（同じ計測）：残りのタブの描画 36,350ms → 360ms、1 分ごとの同期 6〜8 秒 → 10ms（変更なしのとき）。
+
