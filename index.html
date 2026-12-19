@@ -1772,7 +1772,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-12-19a";
+const APP_BUILD = "2026-12-19b";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -2272,7 +2272,16 @@ function boxTotalHint(f){
 function defaultSinceDate(){                                   // 最後の集金日の初期値：アプリの集金記録と、前回の記録に残した集金日の新しいほう
   const lc = F.store ? lastCollect(F.store) : null, pr = prevSalesRec();
   const a = lc && lc.date ? String(lc.date).slice(0,10) : "", b = pr && pr.salesMode==="since" && pr.sinceDate ? String(pr.sinceDate).slice(0,10) : "";
-  return a > b ? a : b;
+  if (a || b) return a > b ? a : b;
+  // 集金の記録も前回の集金日も無い店（新店）：設置してから一度も集金していないので、この店の最初の記録の日（設置日）を集金日の代わりにする
+  // （2026-12-19 石原さん「南五丁目店で箱の合計にすると集金日を入れてと出て報告できなかった」）
+  const first = (Store.data.weekly||[]).filter(r=>r.store===F.store && r.week).map(r=>String(r.week).slice(0,10)).sort()[0] || "";
+  return first;
+}
+/* 箱の合計で「最後の集金日」が無くても困らないか：この店舗・機械に売上のある前の記録が無ければ、引く分が無いので集金日は要らない */
+function sinceDateNeeded(){
+  if (!F.store || !F.machine) return false;
+  return (Store.data.weekly||[]).some(r=>r.store===F.store && r.machine===F.machine && beforeEdit(r) && num(r.sales)>0);
 }
 function rememberSalesMode(m){ try{ localStorage.setItem("salesMode:"+me(), m); }catch(e){} }   // 人ごとに最後に使った入れ方を覚える（柳瀬さんは箱の合計、石原さんは数えた額 など）
 function rememberedSalesMode(){ try{ const m=localStorage.getItem("salesMode:"+me()); return SALES_MODES.includes(m) ? m : "count"; }catch(e){ return "count"; } }
@@ -2323,6 +2332,7 @@ function resetRooms(keep){
         moveFrom:null, pick:null };                    // moveFrom＝「動かした」の元の枠、pick＝開いている質問カード {i, step}、counterBox＝BOX 機のカウンター、salesMode＝売上の入れ方（count＝数えた額／cum＝機械の累計）
   if (old){ R.rooms=old.rooms; R.slots=old.slots; R.sAB=old.sAB; R.sCD=old.sCD; R.sBox=old.sBox; R.counterBox=old.counterBox||""; R.noSales=old.noSales; R.salesMode=old.salesMode||"count"; R.sinceDate=old.sinceDate||"";
             R.moveFrom=old.moveFrom===undefined?null:old.moveFrom; R.pick=null; }
+  if (R.salesMode==="since" && !R.sinceDate) R.sinceDate = defaultSinceDate();   // 覚えている入れ方が「箱の合計」なら、開いた時点で最後の集金日（無ければ設置日）を入れておく（2026-12-19）
   if (t==="4p"){
     R.rooms.forEach(rm=>{
       const pp = prevPrize(rm.k);
@@ -3815,7 +3825,10 @@ function validateVisit(){
   // 機械の累計で入れたとき：累計が前回より少ない＝リセット扱い（「今回分」を入れてしまったミスが多い）。数えたお金で入れたときはリセットも「前回と同じ」も無い
   ["sAB","sCD","sBox"].forEach(f=>{ const d=salesDelta(f); const mine = R && (R.type==="box" ? f==="sBox" : f!=="sBox");
     if (d.mode==="count" || d.mode==="since"){
-      if (d.mode==="since" && entered(f) && mine && !(R && R.noSales) && !(R && R.sinceDate)) block.push("箱の合計で入れるときは「最後の集金日」を入れてください（売上の入れ方の行）。集金の記録が無い店は、最後に集金した日を 1 回入れれば次回から自動で入ります");
+      if (d.mode==="since" && entered(f) && mine && !(R && R.noSales) && !(R && R.sinceDate)){
+        if (sinceDateNeeded()) block.push("箱の合計で入れるときは「最後の集金日」を入れてください（売上の入れ方の行）。集金の記録が無い店は、最後に集金した日を 1 回入れれば次回から自動で入ります");
+        // 売上のある前の記録が無い店（新店の最初の売上）は引く分が無いので、集金日が空でも保存できる（2026-12-19）
+      }
       if (d.blank && !(R && R.noSales) && mine) ask.push(`${FN[f]} が空です。見ていない扱い（今回分 0円、累計は前回の ${yen(d.prev)}円 のまま）として記録します。${d.mode==="since" ? "箱の合計" : "数えたお金"}があれば入れてください`);
       if (d.mode==="since" && d.reset && mine && !(R && R.noSales)) ask.push(`${FN[f]}：箱の合計 ${yen(num(R[f]))}円 が、集金のあとに記録した分 ${yen(d.base)}円 より少ないので「集金のあと」とみなし、${yen(d.delta)}円 をまるごと今日の分にします。集金していなければ、最後の集金日か金額を確かめてください`);
       return;
