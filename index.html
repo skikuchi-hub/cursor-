@@ -1782,7 +1782,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-12-19c";
+const APP_BUILD = "2026-12-19d";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -5300,7 +5300,7 @@ function renderBosses(mon){
     withBench++;
     const left=Math.max(0,hpMax-dmg), pct=Math.max(0,Math.min(100,left/hpMax*100)); const isDown = dmg>=hpMax; if (isDown) down++;
     return `<div class="gq-boss ${isDown?"down":""}"><span class="ic">${isDown?"🏆":ICONS[i%ICONS.length]}</span>
-      <div class="nm"><b>${esc(s.n)}</b><span>${isDown?`げきは！ 月平均 ${yen(hpMax)}円 を ${yen(dmg-hpMax)}円 こえた`:`のこり ${yen(left)}円 で げきは`}${bh.held?`<small style="opacity:.75">（直近の平均 ${yen(bh.cur)}円 は下回ったので据え置き）</small>`:bh.own?`<small style="opacity:.75">（直近 ${bh.n}か月の平均・うち自分たちの月 ${bh.own}）</small>`:""}</span></div>
+      <div class="nm"><b>${esc(s.n)}</b><span>${isDown?`げきは！ 月平均 ${yen(hpMax)}円 を ${yen(dmg-hpMax)}円 こえた`:`のこり ${yen(left)}円 で げきは`}${bh.own?`<small style="opacity:.75">（直近 ${bh.n}か月の平均・うち自分たちの月 ${bh.own}）</small>`:""}</span></div>
       <div class="pg"><div class="gq-bar"><i style="width:${pct.toFixed(0)}%"></i></div><small>HP ${yen(left)}／${yen(hpMax)}</small></div></div>`;
   }).join("");
   $("#gqBossSub").textContent = `${+mon.slice(5)}月・げきは ${down}／${withBench}`;
