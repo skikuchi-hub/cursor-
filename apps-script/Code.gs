@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店", "筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];   // 2026-12-17：ファミマ 3 店を追加
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-19a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-19b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -1141,6 +1141,24 @@ function fixIshiharaSales_(FIX, budgetMs) {
   markMetricsDirty_(); dropCache("photo_checks");
   return { done: true, msg: "直した " + n + " 件（済み " + skip + " 件）、指摘カードを消した " + kc + " 件" + (miss.length ? "／見つからない " + miss.join(",") : "") };
 }
+/* 2026-12-19 菊地さん「南五丁目 BOX の枠数を 15 → 10 に直して」：実機は Keeper 5 ×2 の 10 枠。保存済みの記録から 11〜15 番（すべて空）を外す。
+   以後の新しい記録は直前の記録の枠数（10）を引き継ぐ。中身のある枠が 11 番以降にあれば触らない */
+var MINAMI5_FIX_BY = "管理者（枠数 10 に修正）";
+function fixMinami5Slots_() {
+  var sh = dbSheet(), docs = readAllDocs(), n = 0, kept = 0;
+  docs.weekly.forEach(function (rec) {
+    if (rec.store !== "博多区南五丁目店" || rec.machine !== "BOX（カリーノ10）") return;
+    var sl = rec.slots || []; if (sl.length <= 10) return;
+    var extra = sl.filter(function (x) { return num(x.i) > 10; });
+    if (extra.some(function (x) { return clean(x.prize) || clean(x.filled) || x.out || x.ret; })) { kept++; return; }
+    var row = findDbRow("weekly", rec.id); if (!row) return;
+    rec.slots = sl.filter(function (x) { return num(x.i) <= 10; });
+    rec.editedAt = nowIso(); rec.editedBy = MINAMI5_FIX_BY;
+    sh.getRange(row, 4, 1, 3).setValues([[nowIso(), "fix", JSON.stringify(stripId(rec))]]); n++;
+  });
+  if (n) bumpDbVersion_();
+  return "枠数を 10 にした記録 " + n + " 件" + (kept ? "／11 番以降に中身があり触らなかった " + kept + " 件" : "");
+}
 /* 巡回ログに行が無い記録（id の一覧のうち）を作り直す。rematerialize は削除→追加なので、途中で実行が止まると行が消えたままになる */
 function rematerializeMissing_(ids) {
   var log = ss().getSheetByName("巡回ログ"); if (!log) return "巡回ログなし";
@@ -1189,6 +1207,9 @@ function maintenanceOnce_() {
   }
   if (pr.getProperty("ishiharaSales1214At") && !pr.getProperty("ishiharaSales1214LogAt")) {   // 2026-12-14：上の修正が 6 分制限で途中で止まったとき、巡回ログ・部屋別ログの行が消えたまま（削除→追加の間で止まった）になった記録を作り直す
     try { var m12 = rematerializeMissing_(ISHIHARA_FIX_1214.map(function (x) { return x[0]; })); pr.setProperty("ishiharaSales1214LogAt", nowIso() + " " + String(m12).slice(0, 300)); } catch (e) { Logger.log("rematerializeMissing: " + e); }
+  }
+  if (!pr.getProperty("minami5Slots1219At")) {    // 2026-12-19：菊地さん「南五丁目 BOX の枠数を 15 → 10 に直して」
+    try { var m15 = fixMinami5Slots_(); pr.setProperty("minami5Slots1219At", nowIso() + " " + String(m15).slice(0, 300)); } catch (e) { Logger.log("fixMinami5Slots: " + e); pr.setProperty("minami5Slots1219Err", nowIso() + " " + String(e).slice(0, 300)); }
   }
   if (!pr.getProperty("taxBasisAt")) {            // 2026-11-13：菊地さん「景品の表示を全て税込に。個店は税込で入力、インフィニティは税抜で混ざっている」→ 個店の単価を税抜に換算して 1 つの基準（D 列＝税抜）にそろえる
     try { var m7 = normalizeMasterTax_(true); pr.setProperty("taxBasisAt", nowIso() + " " + String(m7).slice(0, 300)); } catch (e) { Logger.log("normalizeMasterTax: " + e); }
