@@ -538,6 +538,7 @@ input,textarea,select{-webkit-user-select:text;user-select:text}
 .mm2 #mMn{grid-column:1/3}
 .mm2{grid-template-columns:1fr}.mm2 #mMn{grid-column:auto}
 .mm2 button{border:0;border-radius:12px;padding:12px;font:inherit;font-size:15px;font-weight:700;background:#d4af6a;color:#1a1408;cursor:pointer;touch-action:manipulation}
+.mm2 .dr{display:grid;grid-template-columns:1fr 74px;gap:6px;margin-bottom:6px}.mm2 .dr.x{grid-template-columns:1fr 74px 40px}.mm2 .dr select{border:0;background:var(--field);color:var(--ink);border-radius:12px;padding:0 8px;font:inherit;font-size:15px}.mm2 .dr .dx{background:var(--field);color:var(--ink);font-weight:500;padding:0}.mm2 #mAd{background:var(--field);color:var(--ink);font-weight:500}
 .mm2 #mMcn{background:var(--field);color:var(--ink);font-weight:500}
 .mm2 #mMcn[hidden]{display:none}
 .pwl{display:grid;gap:6px;margin:8px 0}.pwl button{border:0;border-radius:12px;padding:11px 12px;background:var(--field);color:var(--ink);text-align:left;font:inherit;cursor:pointer;touch-action:manipulation}.pwl button b{display:block;font-size:15px}.pwl button span{display:block;font-size:13px;color:var(--muted);margin-top:2px}.pwl button.on{background:#d4af6a;color:#1a1408}.pwl button.on span{color:#3a2d10}
@@ -687,7 +688,9 @@ body::before{z-index:9999;background:#050506}
     <div class="msum" id="mSum"></div>
     <label for="mD">日付<input id="mD" type="date"></label>
     <div class="mrow" id="mTime"><button type="button" class="chp" data-t="朝">朝</button><button type="button" class="chp" data-t="昼">昼</button><button type="button" class="chp" data-t="夜">夜</button><button type="button" class="chp" data-t="間食">間食</button></div>
-    <div class="mm2" id="mMan"><input id="mMn" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="食べ物・店名+メニュー(例: アジフライ定食 / ココイチ ポークカレー)">
+    <div class="mm2" id="mMan"><input id="mSn" type="text" maxlength="20" autocomplete="off" enterkeyhint="next" placeholder="店名(何屋) ※任意  例: ココイチ / セブン / 定食屋">
+      <div id="mDs"><div class="dr"><input id="mMn" class="dn" type="text" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="料理名 ※任意  例: アジフライ定食"><select class="dq" aria-label="数量"><option value="1">×1</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option><option value="6">×6</option><option value="7">×7</option><option value="8">×8</option><option value="9">×9</option><option value="10">×10</option></select></div></div>
+      <button type="button" id="mAd" class="sub">＋ 料理名を追加</button>
       <div class="seg" id="mTz"><button type="button" data-z="少なめ">少なめ</button><button type="button" class="on" data-z="">普通</button><button type="button" data-z="大盛り">大盛り</button><button type="button" data-z="特盛">特盛</button></div>
       <div class="mmb"><button type="button" id="mMgo">記録(自動計算)</button><button type="button" id="mQGo" class="sub">🔍 公式値で記録</button></div><button type="button" id="mMcn" hidden>やめる</button></div>
     <div class="qm" id="mManT"></div>
@@ -1543,7 +1546,7 @@ async function estMeal(id){
     const tt=dayTot(m.d);toast('計算できました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g  合計 '+comma(Math.round(tt.k))+'kcal');return;
   }
   if(m.prov){delete m.prov;m.note='内蔵の一般値(AI計算に失敗したため) ';delete m.est;saveMeals();renderMeals();renderCut();return}
-  const fb=tx&&err!=='nofood'?fbEst(m.n):null;
+  const fb=tx&&err!=='nofood'?(f=>f&&{k:f.k*(m.q||1),p:f.p*(m.q||1)})(fbEst(m.n.replace(/ ×\d+$/,''))):null;
   if(fb){
     m.k=fb.k;m.p=fb.p;m.note='内蔵の一般値(AI計算に失敗したため) ';delete m.est;delete m.errc;
     saveMeals();renderMeals();renderCut();
@@ -1579,24 +1582,44 @@ function saveMealNow(){
 $('mGo').onclick=saveMealNow;
 /* 手入力の追加・修正 */
 let mEditId='';
-function manReset(){mEditId='';[...$('mTz').children].forEach((b,i)=>b.classList.toggle('on',i===1));$('mMn').value='';$('mMgo').textContent='記録';$('mMcn').hidden=true;$('mManT').textContent=''}
+function dRows(){return [...document.querySelectorAll('#mDs .dr')]}
+function addDRow(){const d=document.createElement('div');d.className='dr x';d.innerHTML='<input class="dn" type="text" maxlength="30" autocomplete="off" placeholder="料理名 ※任意"><select class="dq" aria-label="数量">'+Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">×'+(i+1)+'</option>').join('')+'</select><button type="button" class="dx" aria-label="削除">✕</button>';$('mDs').appendChild(d);d.querySelector('input').focus()}
+$('mAd').onclick=addDRow;
+$('mDs').onclick=e=>{const x=e.target.closest('.dx');if(x)x.parentNode.remove()};
+$('mDs').onkeydown=e=>{if(e.key==='Enter'&&e.target.classList.contains('dn')){e.preventDefault();$('mMgo').click()}};
+$('mSn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('mMn').focus()}};
+function manReset(){mEditId='';[...$('mTz').children].forEach((b,i)=>b.classList.toggle('on',i===1));$('mSn').value='';dRows().forEach((r,i)=>{if(i>0)r.remove();else{r.querySelector('.dn').value='';r.querySelector('.dq').value='1'}});$('mMgo').textContent='記録(自動計算)';$('mMcn').hidden=true;$('mManT').textContent=''}
 function manEdit(id){
   const m=MEALS.find(x=>x.id===id);if(!m)return;
-  mEditId=id;$('mMn').value=m.n||'';
+  mEditId=id;$('mSn').value='';dRows().forEach((r,i)=>{if(i>0)r.remove()});$('mMn').value=m.n||'';$('mMn').parentNode.querySelector('.dq').value='1';
   $('mMgo').textContent='この名前で計算し直す';$('mMcn').hidden=false;$('mManT').textContent='記録を修正中: '+(m.t||'')+' '+(m.n||'');
   $('mMan').open=true;$('mMan').scrollIntoView({behavior:'smooth',block:'center'});
 }
 $('mMcn').onclick=manReset;
 $('mTz').onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;[...$('mTz').children].forEach(x=>x.classList.toggle('on',x===b))};
-$('mMgo').onclick=()=>{
-  let n=($('mMn').value||'').trim().slice(0,34);
+function manItems(){
+  const st=($('mSn').value||'').trim().slice(0,20);
   const zs=($('mTz').querySelector('.on')||{dataset:{z:''}}).dataset.z;
-  if(n&&zs&&!/盛|少なめ|ハーフ/.test(n))n+='('+zs+')';
-  if(!n){toast('商品名・食べ物名を入れてください','名前から自動でカロリーを計算します','ng');return}
-  if(mEditId){const m=MEALS.find(x=>x.id===mEditId);if(m){m.n=n;m.est='wait';m.note='';saveMeals();renderMeals();estMeal(m.id)}manReset();return}
-  const fb0=fbEst(n),r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),d:curMD(),t:mTime,n:n,k:fb0?fb0.k:0,p:fb0?fb0.p:0};
-  if(fb0){r.prov=1;r.note='内蔵値(AIで精査中) '}else r.est='wait';
-  MEALS.push(r);saveMeals();manReset();renderMeals();renderCut();toast('保存しました ✓',fb0?'「'+n+'」 約'+fb0.k+'kcal(まず内蔵値。AIが精査して数分以内に更新します)':'「'+n+'」のカロリーを計算しています');estMeal(r.id);
+  let its=dRows().map(r=>({n:(r.querySelector('.dn').value||'').trim().slice(0,30),q:Math.max(1,Math.min(10,+r.querySelector('.dq').value||1))})).filter(x=>x.n);
+  if(!its.length&&st)its=[{n:'',q:1}];
+  return its.map(x=>{
+    let d=x.n;if(d&&zs&&!/盛|少なめ|ハーフ/.test(d))d+='('+zs+')';
+    const base=((st?st+' ':'')+d).trim();
+    return {base:base,q:x.q,n:(base+(x.q>1?' ×'+x.q:'')).slice(0,44)};
+  });
+}
+$('mMgo').onclick=()=>{
+  const its=manItems();
+  if(!its.length){toast('店名か料理名のどちらかを入れてください','どちらも任意ですが、1つは必要です','ng');return}
+  if(mEditId){const m=MEALS.find(x=>x.id===mEditId);if(m){m.n=its[0].n;m.q=its[0].q;m.est='wait';m.note='';delete m.prov;saveMeals();renderMeals();estMeal(m.id)}manReset();return}
+  const rs=its.map((it,i)=>{
+    const f=fbEst(it.base),r={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+i,d:curMD(),t:mTime,n:it.n,q:it.q,k:f?f.k*it.q:0,p:f?f.p*it.q:0};
+    if(f){r.prov=1;r.note='内蔵値(AIで精査中) '}else r.est='wait';
+    return r;
+  });
+  rs.forEach(r=>MEALS.push(r));saveMeals();manReset();renderMeals();renderCut();
+  toast('保存しました ✓',rs.length>1?rs.length+'品を記録。カロリーを計算しています':'「'+rs[0].n+'」'+(rs[0].prov?' 約'+rs[0].k+'kcal(まず内蔵値。AIが精査して更新します)':'のカロリーを計算しています'));
+  rs.forEach((r,i)=>setTimeout(()=>estMeal(r.id),i*400));
 };
 /* チェーン店の公式栄養値を検索(Gemini+Google検索・GAS経由) */
 let mqRes=[];
@@ -1607,8 +1630,8 @@ function renderQ(msg){
   el.innerHTML=mqRes.map((r,i)=>'<div class="qi"><b>'+qesc(r.store?r.store+' ':'')+qesc(r.menu)+'</b><button type="button" data-q="'+i+'">'+qesc(mTime)+'に記録</button><span class="num">'+comma(r.k)+'kcal ・ P'+r.p+'g'+(r.note?' ・ '+qesc(r.note):'')+(r.url?' ・ <a href="'+qesc(r.url)+'" target="_blank" rel="noopener noreferrer">出典</a>':'')+'</span></div>').join('')+(mqRes.length?'<div class="qm">公式サイトの値を検索した結果です。サイズ・トッピングが違わないか確認して記録してください。</div>':'');
 }
 async function searchNutri(){
-  const q=$('mMn').value.trim().slice(0,60);
-  if(q.length<2){renderQ('上の欄に店名とメニュー名を入れてください(例: ココイチ ポークカレー)');return}
+  const q=(((($('mSn').value||'').trim())+' '+($('mMn').value||'').trim()).trim()).slice(0,60);
+  if(q.length<2){renderQ('店名と料理名を入れてください(例: ココイチ ポークカレー)');return}
   if(!connected()){renderQ('シート連携が未設定です。「設定」で接続してください');return}
   const b=$('mQGo');b.disabled=true;mqRes=[];renderQ('公式サイトを検索中…(10〜30秒かかります)');
   try{
@@ -1622,7 +1645,6 @@ async function searchNutri(){
   b.disabled=false;
 }
 $('mQGo').onclick=searchNutri;
-$('mMn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('mMgo').click()}};
 $('mQR').onclick=e=>{
   const b=e.target.closest('[data-q]');if(!b)return;
   const q=mqRes[+b.dataset.q];if(!q)return;
@@ -2163,7 +2185,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261219233210';
+const BUILD='20261219233847';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
