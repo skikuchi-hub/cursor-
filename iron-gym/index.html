@@ -692,7 +692,7 @@ body::before{z-index:9999;background:#050506}
       <div id="mDs"><div class="dr"><input id="mMn" class="dn" type="text" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="料理名 ※任意  例: アジフライ定食"><select class="dq" aria-label="数量"><option value="1">×1</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option><option value="6">×6</option><option value="7">×7</option><option value="8">×8</option><option value="9">×9</option><option value="10">×10</option></select><select class="dz" aria-label="量"><option value="">普通</option><option value="少なめ">少なめ</option><option value="大盛り">大盛り</option><option value="特盛">特盛</option></select></div></div>
       <button type="button" id="mAd" class="sub">＋ 料理名を追加</button>
       
-      <div class="mmb"><button type="button" id="mMgo">記録(自動計算)</button><button type="button" id="mQGo" class="sub">🔍 公式値で記録</button></div><button type="button" id="mMcn" hidden>やめる</button></div>
+      <div class="mmb"><button type="button" id="mMgo">記録(自動計算)</button></div><button type="button" id="mMcn" hidden>やめる</button></div>
     <div class="qm" id="mManT"></div>
     <div id="mQR"></div>
     <label class="pbtn" for="mPh">📷 食事の写真・レシートを追加(任意・最大4枚)</label>
@@ -1631,7 +1631,7 @@ async function searchNutri(){
   const q=(((($('mSn').value||'').trim())+' '+($('mMn').value||'').trim()).trim()).slice(0,60);
   if(q.length<2){renderQ('店名と料理名を入れてください(例: ココイチ ポークカレー)');return}
   if(!connected()){renderQ('シート連携が未設定です。「設定」で接続してください');return}
-  const b=$('mQGo');b.disabled=true;mqRes=[];renderQ('公式サイトを検索中…(10〜30秒かかります)');
+  const b={};mqRes=[];renderQ('公式サイトを検索中…(10〜30秒かかります)');
   try{
     const j=await Promise.race([call({op:'nutri',q:q}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),70000))]);
     mqRes=(j.items||[]).filter(r=>r&&r.menu&&r.k>0);
@@ -1642,7 +1642,6 @@ async function searchNutri(){
   }
   b.disabled=false;
 }
-$('mQGo').onclick=searchNutri;
 $('mQR').onclick=e=>{
   const b=e.target.closest('[data-q]');if(!b)return;
   const q=mqRes[+b.dataset.q];if(!q)return;
@@ -2183,7 +2182,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261219234307';
+const BUILD='20261219234624';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
