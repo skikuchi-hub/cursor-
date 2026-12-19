@@ -1626,7 +1626,8 @@ const benchAvg = s => s.bench ? Math.round(s.bench.reduce((a,b)=>a+b,0)/s.bench.
    つないで、新しいほうから 5 か月の平均。月が進むたびに古い月が外れ、自分たちの月が入る（2026-11-07 菊地さん「月平均額は毎月更新して」）
    自分たちの月は「まる 1 か月運営した月」だけ数える（2026-11-12 菊地さん：引継ぎ直後の数日分が 1 か月として入り、平均を下げていた）。
    判定＝その店の最初の記録日が、その月より前か、その月の FULL_MONTH_GRACE 日以内（巡回は週 1 回なので、月初の数日に最初の記録があれば月初から運営とみなす）。
-   10/29 開始の引継ぎ 3 店は 10 月を数えず、引継ぎ前 5 か月の平均がそのままボス。数える月が無く引継ぎ前データも無い店はボス無し（❔） */
+   10/29 開始の引継ぎ 3 店は 10 月を数えず、引継ぎ前 5 か月の平均がそのままボス。数える月が無く引継ぎ前データも無い店はボス無し（❔）
+   2026-12-19 菊地さん：平均は上がるだけで下がらない（下回る月があっても前の値で据え置き） */
 const BOSS_MONTHS = 5;
 const FULL_MONTH_GRACE = 7;
 function firstRecordDay(s){ let f=""; (Store.data.weekly||[]).forEach(r=>{ if (r.store===s.n && r.week && (!f || r.week<f)) f=r.week; }); return f; }
@@ -1637,8 +1638,17 @@ function bossHp(s, mon){
   const byM={}; (Store.data.weekly||[]).forEach(r=>{ if (r.store!==s.n) return; const m=monthOf(r.week); if (!m || m>=mon) return; byM[m]=(byM[m]||0)+salesOfRec(r); });
   const ours = Object.keys(byM).sort().filter(m=>byM[m]>0 && isFullMonth(s, m)).map(m=>byM[m]);
   const all = (s.bench||[]).concat(ours); if (!all.length) return {hp:null, n:0, own:0};
-  const win = all.slice(-BOSS_MONTHS);
-  return {hp:Math.round(win.reduce((a,b)=>a+b,0)/win.length), n:win.length, own:Math.min(ours.length, win.length)};
+  /* 平均は上がることはあっても下がらない（2026-12-19 菊地さん「平均値を下回る結果で終わったら平均値は下げずにステイ」）。
+     引継ぎ前の平均を起点に、自分たちの月を 1 つ足すごとに直近 BOSS_MONTHS か月の平均を出し、その時点までの最大値をボスにする。
+     held＝いまの直近平均が最大値より低くて据え置き中（表示用） */
+  const avgOf = w => Math.round(w.reduce((a,b)=>a+b,0)/w.length);
+  let best=null;
+  for (let q=Math.max(1,(s.bench||[]).length); q<=all.length; q++){
+    const win=all.slice(Math.max(0,q-BOSS_MONTHS), q), hp=avgOf(win);
+    if (!best || hp>best.hp) best={hp, n:win.length, own:Math.min(Math.max(0,q-(s.bench||[]).length), win.length)};
+  }
+  const cur = all.slice(-BOSS_MONTHS);
+  return Object.assign(best, {held: avgOf(cur) < best.hp, cur: avgOf(cur)});
 }
 
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/1yEl5weYRtWN5Ydp2lSxnqnQCyC9W-SameJpIF8o6eYs/edit";
@@ -1772,7 +1782,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-12-19b";
+const APP_BUILD = "2026-12-19c";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -5290,13 +5300,13 @@ function renderBosses(mon){
     withBench++;
     const left=Math.max(0,hpMax-dmg), pct=Math.max(0,Math.min(100,left/hpMax*100)); const isDown = dmg>=hpMax; if (isDown) down++;
     return `<div class="gq-boss ${isDown?"down":""}"><span class="ic">${isDown?"🏆":ICONS[i%ICONS.length]}</span>
-      <div class="nm"><b>${esc(s.n)}</b><span>${isDown?`げきは！ 月平均 ${yen(hpMax)}円 を ${yen(dmg-hpMax)}円 こえた`:`のこり ${yen(left)}円 で げきは`}${bh.own?`<small style="opacity:.75">（直近 ${bh.n}か月の平均・うち自分たちの月 ${bh.own}）</small>`:""}</span></div>
+      <div class="nm"><b>${esc(s.n)}</b><span>${isDown?`げきは！ 月平均 ${yen(hpMax)}円 を ${yen(dmg-hpMax)}円 こえた`:`のこり ${yen(left)}円 で げきは`}${bh.held?`<small style="opacity:.75">（直近の平均 ${yen(bh.cur)}円 は下回ったので据え置き）</small>`:bh.own?`<small style="opacity:.75">（直近 ${bh.n}か月の平均・うち自分たちの月 ${bh.own}）</small>`:""}</span></div>
       <div class="pg"><div class="gq-bar"><i style="width:${pct.toFixed(0)}%"></i></div><small>HP ${yen(left)}／${yen(hpMax)}</small></div></div>`;
   }).join("");
   $("#gqBossSub").textContent = `${+mon.slice(5)}月・げきは ${down}／${withBench}`;
   $("#gqBossNote").innerHTML = down>=withBench && withBench>0
     ? `<span class="gq-clear">★ 全店 げきは！</span>　前の運営者を こえた。ここが スタートライン！`
-    : `ボスの体力＝直近 ${BOSS_MONTHS}か月の月平均売上（引継ぎ前 2026/4〜8 のあとに、自分たちが<b>まる 1 か月運営した月</b>だけをつないで毎月更新。月の途中から始めた月は数えない）。今月の売上で削って、月内に倒そう。倒すほど来月のボスは強くなる。`;
+    : `ボスの体力＝直近 ${BOSS_MONTHS}か月の月平均売上（引継ぎ前 2026/4〜8 のあとに、自分たちが<b>まる 1 か月運営した月</b>だけをつないで毎月更新。月の途中から始めた月は数えない。<b>平均が下がる月は前の値のまま</b>＝ボスは強くなるだけ）。今月の売上で削って、月内に倒そう。倒すほど来月のボスは強くなる。`;
 }
 
 /* 原価率チェック：店舗×機械の直近の記録。目安 25〜30%。低すぎ（取れない）は苦情のもと */
@@ -6257,7 +6267,7 @@ const bootStep = (what, f) => { const t=Date.now(); try { f(); } catch(e){ conso
 Store.init().then(()=>{ if (Store.mode!=="cloud") renderStaged(); }).catch(e=>{ console.error("init", e); bootLog("⚠ Store.init", String(e && e.message || e)); try{ Store.loading=false; Store.syncing=false; if (Store.mode!=="cloud") Store.mode="offline"; NET.lastErr="起動でエラー："+String(e&&e.message||e).slice(0,120); NET.lastErrAt=Date.now(); Store.paintMode(); renderStaged(); }catch(_){} });   // 2026-11-19 依頼⑭：起動の途中で例外が出ても「読み込み中…」のまま止まらない。⑮：オンラインになったときは applyBootstrap が描いているので二度目の全体 render はしない
 PQ.init().then(()=>{ renderSendBar(); renderLogList(); pump(true); });
 window.addEventListener("online", ()=>pump(true));
-if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__dbg = {labAgg, prizeIntervals, Store, F, validateVisit, startEdit, stockOf, todayStr, 
+if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__dbg = {labAgg, prizeIntervals, bossHp, STORES, Store, F, validateVisit, startEdit, stockOf, todayStr, 
   get PHOTOS(){ return PHOTOS; }, get PHOTO_BUSY(){ return PQ.inflight; }, get EDIT(){ return EDIT; }, get R(){ return R; }, counterPlays, ctrDiff, salesDelta, signOut, NET, BOOT, get PIN(){ return PIN; }, get ME(){ return ME; }, canSource, ensureTab, PQ:()=>PQ.items.map(i=>({id:i.recId,kind:i.kind,tries:i.tries,h:(i.h||"").slice(0,6)})), OUTBOX:()=>OUTBOX.map(o=>({cid:o.cid,m:o.rec.machine,tries:o.tries,err:o.err})), pump, dataIssues, me, staffOf, photoCheckOf, photoCheckIsIssue, get PHOTO_CHECKS(){ return PHOTO_CHECKS; }};   // ローカル検証用（Playwright から中身を見る）
 
 
