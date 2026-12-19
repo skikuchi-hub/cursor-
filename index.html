@@ -1772,7 +1772,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-12-17a";
+const APP_BUILD = "2026-12-19a";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -3100,9 +3100,9 @@ function updateDerived(){
       const d = document.querySelector(`#roomGrid [data-d="${rm.k}"]`);
       if (d){
         const pr = prevRoom(rm.k);
-        const prevC = pr && pr.counter!=="" ? num(pr.counter) : null;
+        const prevC = pr && pr.counter!=="" ? num(pr.counter) : null, dC = pr ? ctrDiff(rm.counter, pr.counter) : null;
         d.textContent = (prevC!==null && rm.counter!=="")
-          ? `前回 ${pr.counter} → +${(+((num(rm.counter)-prevC).toFixed(3)))}`
+          ? (dC===null ? `前回 ${pr.counter}（仮の値なので差は出しません）` : `前回 ${pr.counter} → ${dC<0?"":"+"}${dC}`)
           : (prevC!==null ? `前回 ${pr.counter}` : "");
       }
       const left = document.querySelector(`#roomGrid [data-left="${rm.k}"]`);
@@ -3118,7 +3118,8 @@ function updateDerived(){
   }
   { const el=document.querySelector('#roomGrid [data-p="counterBox"]');
     if (el){ const lv=lastVisit(); const prevC = lv && lv.counter!==undefined && lv.counter!==null && lv.counter!=="" ? num(lv.counter) : null;
-      el.textContent = (prevC!==null && R.counterBox!=="") ? `前回 ${lv.counter} → +${(+((num(R.counterBox)-prevC).toFixed(2)))}` : (prevC!==null ? `前回 ${lv.counter}` : "任意。機械のカウンター表示をそのまま"); } }
+      const dB = lv ? ctrDiff(R.counterBox, lv.counter) : null;
+      el.textContent = (prevC!==null && R.counterBox!=="") ? (dB===null ? `前回 ${lv.counter}` : `前回 ${lv.counter} → ${dB<0?"":"+"}${dB}`) : (prevC!==null ? `前回 ${lv.counter}` : "任意。機械のカウンター表示をそのまま"); } }
   ["sAB","sCD","sBox"].forEach(f=>{
     const el=document.querySelector(`#roomGrid [data-p="${f}"]`); if (!el) return;
     const d = salesDelta(f);
@@ -3849,9 +3850,9 @@ function validateVisit(){
       if (!clean(rm.prize) && (num(rm.before)>0 || num(rm.taken)>0 || num(rm.add)>0 || (st!==null && st>0))) block.push(`部屋${rm.k} の景品名が空です。「景品を選ぶ」で入っている景品を選んでください（空の部屋なら個数は入れない）`);
       else if (!clean(rm.prize) && rm.counter!=="" && rm.counter!==undefined) ask.push(`部屋${rm.k}：カウンターは入っていますが景品名が空です。空の部屋ですか？（景品が入っているなら「景品を選ぶ」）`);
       if (rm.counter!=="" && pr && pr.counter!=="" && pr.counter!==undefined){
-        const diff = num(rm.counter)-num(pr.counter);
-        if (diff < 0) ask.push(`部屋${rm.k} のカウンター ${rm.counter} が前回 ${pr.counter} より小さい（カウンターは減りません）`);
-        else if (diff > 3000) ask.push(`部屋${rm.k} のカウンターが前回から ${Math.round(diff)} 増えています。桁の打ち間違いではありませんか？`);
+        const diff = ctrDiff(rm.counter, pr.counter);   // 7 桁の一周と、前回 0（仮の値）を考慮（2026-12-19）
+        if (diff!==null && diff < 0) ask.push(`部屋${rm.k} のカウンター ${rm.counter} が前回 ${pr.counter} より小さい（カウンターは減りません）`);
+        else if (diff!==null && diff > 3000) ask.push(`部屋${rm.k} のカウンターが前回から ${Math.round(diff)} 増えています。桁の打ち間違いではありませんか？`);
       }
       const p = roomPays(rm);
       if (p!==null && st!==null && p > st && !rm.fixBefore) ask.push(`部屋${rm.k} の取られた数 ${p} が、記録上の残り ${st} を超えています。記録が実物と合っていないなら、「補充・回収・入れ替え」→「数え直した」で いま入っている数を入れ直すと次回から合います`);
@@ -3895,18 +3896,30 @@ function validateVisit(){
   return {block, ask};
 }
 /* カウンターの差から見た今回のプレイ数。4人機は A＋B／C＋D の部屋のカウンター、BOX 機は機械のカウンター。今回か前回が空なら null */
+/* カウンターの差（2026-12-19 石原さん：筑紫野通比恵町店の新しい機械はカウンターが 9999988 などから始まり、10,000,000 で 0 に戻る 7 桁の機械式）。
+   ・前回が 0（新店の最初の登録で仮に入れた値）で今回が 100,000 以上なら、前回なし扱い（null）。
+   ・今回が前回より小さく、前回が 9,000,000 以上・今回が 1,000,000 未満なら 1 周（10,000,000）足す。
+   ・それ以外は単純な差（マイナスはそのまま返す。呼び出し側が「減っている」と扱う） */
+const CTR_WRAP = 10000000;
+function ctrDiff(cur, prev){
+  const n = v => (v===""||v===undefined||v===null) ? null : num(v);
+  cur = n(cur); prev = n(prev); if (cur===null || prev===null) return null;
+  if (prev===0 && cur>=100000) return null;
+  let d = cur - prev;
+  if (d < 0 && prev >= CTR_WRAP*0.9 && cur < CTR_WRAP*0.1) d += CTR_WRAP;
+  return +d.toFixed(3);
+}
 function counterPlays(f){
   if (!R) return null;
-  const n = v => (v===""||v===undefined||v===null) ? null : num(v);
   if (R.type==="box"){
     if (f!=="sBox") return null;
-    const lv = lastVisit(), cur = n(R.counterBox), prev = lv ? n(lv.counter) : null;
-    if (cur===null || prev===null || cur<prev) return null;
-    return Math.round(cur-prev);
+    const lv = lastVisit(), d = ctrDiff(R.counterBox, lv ? lv.counter : null);
+    if (d===null || d<0) return null;
+    return Math.round(d);
   }
   const ks = f==="sAB" ? ["A","B"] : f==="sCD" ? ["C","D"] : null; if (!ks) return null;
   let sum = 0;
-  for (const k of ks){ const rm=(R.rooms||[]).find(x=>x.k===k), pr=prevRoom(k); const cur=rm?n(rm.counter):null, prev=pr?n(pr.counter):null; if (cur===null || prev===null || cur<prev) return null; sum += cur-prev; }
+  for (const k of ks){ const rm=(R.rooms||[]).find(x=>x.k===k), pr=prevRoom(k); const d = ctrDiff(rm?rm.counter:null, pr?pr.counter:null); if (d===null || d<0) return null; sum += d; }
   return Math.round(sum);
 }
 const SALES_SANITY = 100000;      // 1回の訪問でこれを超える「今回分」は、累計の入力ミス（桁違い・カウンター値の誤入力）の可能性が高い
@@ -5028,7 +5041,7 @@ function roomLines(rows){
         .filter(o=>o.id!==r.id && o.store===r.store && o.machine===r.machine && String(o.createdAt||"")<String(r.createdAt||"") && o.rooms)
         .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))[0];
       const pv = prevR ? (prevR.rooms||[]).find(y=>y.k===x.k) : null;
-      const dif = (pv && pv.counter!=="" && x.counter!=="") ? (num(x.counter)-num(pv.counter)).toFixed(2) : "";
+      const dif = (pv && pv.counter!=="" && x.counter!=="") ? (ctrDiff(x.counter, pv.counter)===null ? "" : ctrDiff(x.counter, pv.counter).toFixed(2)) : "";
       out.push([r.week,r.store,r.machine,x.k==="-"?"本体":x.k,x.counter,dif,pair,
                 x.prize||"",x.before,x.addPrize||"",x.add||0,(x.pays===null||x.pays===undefined)?"":x.pays]);
     });
@@ -5369,7 +5382,7 @@ function prizeIntervals(){
         const pv=(prev.rooms||[]).find(y=>y.k===x.k); if(!pv) return;
         const prize = (pv.addPrize && num(pv.add)>0) ? pv.addPrize : (pv.prize||"");
         if (!prize) return;
-        const plays = (pv.counter!=="" && x.counter!=="" && pv.counter!==undefined && x.counter!==undefined) ? Math.max(0, num(x.counter)-num(pv.counter)) : null;
+        const dP = ctrDiff(x.counter, pv.counter), plays = dP===null ? null : Math.max(0, dP);
         const pays = (x.pays===null||x.pays===undefined) ? null : num(x.pays);
         const unit = prizeCostUnit(prize);
         out.push({prize, store:r.store, machine:r.machine, mtype:"4p", days, plays, pays, unit, date:r.week,
@@ -5424,7 +5437,7 @@ function posAgg(){
         const R2=m.rooms[x.k]=m.rooms[x.k]||{k:x.k, pays:0, plays:0, playsKnown:false, n:0, prizes:{}};
         if (x.pays!==null && x.pays!==undefined && x.pays!==""){ R2.pays+=num(x.pays); R2.n++; }
         const pv = prev ? (prev.rooms||[]).find(y=>y.k===x.k) : null;
-        if (pv && pv.counter!=="" && x.counter!=="" && pv.counter!==undefined && x.counter!==undefined){ R2.plays+=Math.max(0,num(x.counter)-num(pv.counter)); R2.playsKnown=true; }
+        { const dP = pv ? ctrDiff(x.counter, pv.counter) : null; if (dP!==null){ R2.plays+=Math.max(0,dP); R2.playsKnown=true; } }
         const nm = pv ? ((pv.addPrize && num(pv.add)>0) ? pv.addPrize : pv.prize) : "";
         if (nm && num(x.pays)>0) R2.prizes[nm]=(R2.prizes[nm]||0)+num(x.pays);
       });
@@ -6232,7 +6245,7 @@ Store.init().then(()=>{ if (Store.mode!=="cloud") renderStaged(); }).catch(e=>{ 
 PQ.init().then(()=>{ renderSendBar(); renderLogList(); pump(true); });
 window.addEventListener("online", ()=>pump(true));
 if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__dbg = {labAgg, prizeIntervals, Store, F, validateVisit, startEdit, stockOf, todayStr, 
-  get PHOTOS(){ return PHOTOS; }, get PHOTO_BUSY(){ return PQ.inflight; }, get EDIT(){ return EDIT; }, get R(){ return R; }, counterPlays, salesDelta, signOut, NET, BOOT, get PIN(){ return PIN; }, get ME(){ return ME; }, canSource, ensureTab, PQ:()=>PQ.items.map(i=>({id:i.recId,kind:i.kind,tries:i.tries,h:(i.h||"").slice(0,6)})), OUTBOX:()=>OUTBOX.map(o=>({cid:o.cid,m:o.rec.machine,tries:o.tries,err:o.err})), pump, dataIssues, me, staffOf, photoCheckOf, photoCheckIsIssue, get PHOTO_CHECKS(){ return PHOTO_CHECKS; }};   // ローカル検証用（Playwright から中身を見る）
+  get PHOTOS(){ return PHOTOS; }, get PHOTO_BUSY(){ return PQ.inflight; }, get EDIT(){ return EDIT; }, get R(){ return R; }, counterPlays, ctrDiff, salesDelta, signOut, NET, BOOT, get PIN(){ return PIN; }, get ME(){ return ME; }, canSource, ensureTab, PQ:()=>PQ.items.map(i=>({id:i.recId,kind:i.kind,tries:i.tries,h:(i.h||"").slice(0,6)})), OUTBOX:()=>OUTBOX.map(o=>({cid:o.cid,m:o.rec.machine,tries:o.tries,err:o.err})), pump, dataIssues, me, staffOf, photoCheckOf, photoCheckIsIssue, get PHOTO_CHECKS(){ return PHOTO_CHECKS; }};   // ローカル検証用（Playwright から中身を見る）
 
 
 })();

@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店", "筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];   // 2026-12-17：ファミマ 3 店を追加
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-17b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-19a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -84,6 +84,16 @@ function bootVersion_() {
   var sm = cachedJson("sheet_master", 120, readPrizeMaster), st = cachedJson("stores", 300, readPastStores), pc = cachedJson("photo_checks", 300, readPhotoChecks);
   var fp = hash_(JSON.stringify([staffNames(), (sm && sm.rows) || [], st || {}, pc || {}]));
   return dbVersion_() + "|" + fp;
+}
+/* カウンターの差（アプリの ctrDiff と同じ。2026-12-19）：7 桁の機械式カウンターの一周（9,999,9xx → 0）と、新店の最初の登録で仮に入れた 0 を考慮 */
+var CTR_WRAP = 10000000;
+function ctrDiff_(cur, prev) {
+  if (cur === "" || cur === undefined || cur === null || prev === "" || prev === undefined || prev === null) return "";
+  cur = num(cur); prev = num(prev);
+  if (prev === 0 && cur >= 100000) return "";
+  var d = cur - prev;
+  if (d < 0 && prev >= CTR_WRAP * 0.9 && cur < CTR_WRAP * 0.1) d += CTR_WRAP;
+  return Math.round(d * 100) / 100;
 }
 function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -401,7 +411,7 @@ function recomputeSalesDeltas() {
       room.getRange(i + 2, 7).setValue(num(pair));
       var x = (rec.rooms || []).filter(function (y) { return (y.k === "-" ? "本体" : y.k) === k; })[0];
       var pv = (prevR && x) ? (prevR.rooms || []).filter(function (y) { return y.k === x.k; })[0] : null;
-      if (x) room.getRange(i + 2, 6).setValue((pv && pv.counter !== "" && x.counter !== "") ? Math.round((num(x.counter) - num(pv.counter)) * 100) / 100 : "");
+      if (x) room.getRange(i + 2, 6).setValue(pv ? ctrDiff_(x.counter, pv.counter) : "");
     });
   });
   var msg = "売上の差分を計算し直しました：" + rows.length + " 件（値が変わった/累計を補った " + changed + " 件）";
@@ -770,7 +780,7 @@ function roomLines(r, all) {
   if ((r.slots || []).length && r.counter !== "" && r.counter !== undefined && r.counter !== null) {   // BOX 機のカウンター（本体 1 行）
     var prevB = all.filter(function (o) { return o.id !== r.id && o.store === r.store && o.machine === r.machine && String(o.createdAt || "") < String(r.createdAt || "") && o.counter !== "" && o.counter !== undefined && o.counter !== null; })
       .sort(function (a, b) { return String(b.createdAt || "").localeCompare(String(a.createdAt || "")); })[0];
-    var difB = prevB ? Math.round((num(r.counter) - num(prevB.counter)) * 100) / 100 : "";
+    var difB = prevB ? ctrDiff_(r.counter, prevB.counter) : "";
     out.push([wk, r.store, r.machine, "本体", num(r.counter), difB, num(r.sBox), "", "", "", "", num(r.pays)]);
   }
   (r.slots || []).forEach(function (x) {
@@ -784,7 +794,7 @@ function roomLines(r, all) {
     var prevR = all.filter(function (o) { return o.id !== r.id && o.store === r.store && o.machine === r.machine && String(o.createdAt || "") < String(r.createdAt || "") && o.rooms; })
       .sort(function (a, b) { return String(b.createdAt || "").localeCompare(String(a.createdAt || "")); })[0];
     var pv = prevR ? (prevR.rooms || []).filter(function (y) { return y.k === x.k; })[0] : null;
-    var dif = (pv && pv.counter !== "" && x.counter !== "") ? Math.round((num(x.counter) - num(pv.counter)) * 100) / 100 : "";
+    var dif = pv ? ctrDiff_(x.counter, pv.counter) : "";
     out.push([wk, r.store, r.machine, x.k === "-" ? "本体" : x.k, x.counter === "" ? "" : num(x.counter), dif, num(pair),
       x.prize || "", (x.before === "" || x.before === undefined) ? "" : num(x.before), x.addPrize || "", num(x.add), (x.pays === null || x.pays === undefined) ? "" : x.pays,
       num(x.take) > 0 ? num(x.take) : ""]);                                       // M列 回収数（機械から抜いて在庫へ戻した数）
@@ -888,8 +898,8 @@ function prizeStatRows(rec, allWeekly, units) {
     (rec.rooms || []).forEach(function (x) {
       var pv = (prev.rooms || []).filter(function (y) { return y.k === x.k; })[0]; if (!pv) return;
       var prize = (pv.addPrize && num(pv.add) > 0) ? pv.addPrize : (pv.prize || ""); if (!prize) return;
-      var hasC = pv.counter !== "" && x.counter !== "" && pv.counter !== undefined && x.counter !== undefined;
-      var plays = hasC ? Math.max(0, num(x.counter) - num(pv.counter)) : "";
+      var dC = ctrDiff_(x.counter, pv.counter);
+      var plays = dC === "" ? "" : Math.max(0, dC);
       var pays = (x.pays === null || x.pays === undefined) ? "" : num(x.pays);
       var unit = units[prize]; var cost = (pays !== "" && unit) ? pays * unit : "";
       var sales = plays !== "" ? plays * PLAY_PRICE : "";
