@@ -1530,9 +1530,9 @@ async function estMeal(id){
   try{
     if(!tx&&!imgs.length)throw new Error('noimg');
     if(!connected())throw new Error('noconn');
-    for(let a=0;a<3&&!j;a++){
-      try{j=await Promise.race([call(tx?{op:'mealtext',q:m.n}:{op:'meal',images:imgs,size:m.z||1,memo:m.hint||''}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),90000))])}
-      catch(e){err=String(e&&e.message||e);if(fatal[err])break;await new Promise(r=>setTimeout(r,2500))}
+    for(let a=0;a<2&&!j;a++){
+      try{j=await Promise.race([call(tx?{op:'mealtext',q:m.n}:{op:'meal',images:imgs,size:m.z||1,memo:m.hint||''}),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),tx?25000:50000))])}
+      catch(e){err=String(e&&e.message||e);if(fatal[err])break;await new Promise(r=>setTimeout(r,1000))}
     }
     if(!j&&!err)err='api';
   }catch(e){err=String(e&&e.message||e)}
@@ -1554,6 +1554,8 @@ async function estMeal(id){
   toast('計算できませんでした',T||'一覧の「再計算」を押してください','ng');
 }
 const estBusy=new Set();
+setInterval(()=>{try{if(document.visibilityState!=='hidden')estResume()}catch(e){}},20000);
+document.addEventListener('visibilitychange',()=>{try{if(document.visibilityState==='visible')estResume()}catch(e){}});
 /* 計算が止まったままの記録を自動で再開(0kcalのまま/計算中のまま) */
 function estResume(){
   try{
@@ -2161,7 +2163,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261217120815';
+const BUILD='20261219233210';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
