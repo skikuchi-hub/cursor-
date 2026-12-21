@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店", "筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];   // 2026-12-17：ファミマ 3 店を追加
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-19b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-21a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -1159,6 +1159,46 @@ function fixMinami5Slots_() {
   if (n) bumpDbVersion_();
   return "枠数を 10 にした記録 " + n + " 件" + (kept ? "／11 番以降に中身があり触らなかった " + kept + " 件" : "");
 }
+/* 2026-12-21（依頼㉖）スタッフ「南五丁目は箱が小さいのでピカチュウセレクションは 1 つで出す。今ある在庫で修正して」：
+   博多区南五丁目店 BOX（カリーノ10）の保存済みの記録では、モンコレ ピカチュウセレクション① の枠が景品の既定（BOX 1 枠 3 こ）のまま pset/fset＝3 で保存されていた
+   （12/17 入れた、12/18・12/19・12/21 取られた→入れた）。実際は 1 こずつなので、その店の記録の pset/fset を 1 に直し、景品原価（取られた枠 × 税込単価 × 入っていた個数）を計算し直す。
+   在庫（在庫整理タブ・景品マスタ K 列）は pset/fset から作り直す（rebuildStock）。巡回ログ・部屋別ログ・景品実績の行は rematerialize。
+   保存時の自動計算と一致しない原価（手入力）は変えずに報告だけ。何度走っても同じ結果（直し済みなら 0 件）。他店（竹下・平尾）の 3 こ入りは触らない */
+var MINAMI5_PIKA = { store: "博多区南五丁目店", machine: "BOX（カリーノ10）", prize: "モンコレ ピカチュウセレクション①", set: 1, by: "自動修正（1 枠 1 こ）" };
+function fixMinami5Pikachu_() {
+  var T = MINAMI5_PIKA, sh = dbSheet(), docs = readAllDocs(), master = readPrizeMaster().rows;
+  var app = {}; (docs.prizes || []).forEach(function (d) { if (d.name && !(d.name in app)) app[d.name] = d; });
+  var sheet = {}; master.forEach(function (r) { if (r.name && !(r.name in sheet)) sheet[r.name] = r; });
+  var opt = {}; (docs.settings || []).forEach(function (d) { if (d.id === "prizeOpt" && d.opts) opt = d.opts; });
+  var setOf = function (n) { var p = app[n]; if (p && num(p.boxSet) > 1) return Math.round(num(p.boxSet)); var o = opt[n] || {}; if (num(o.boxSet) > 1) return Math.round(num(o.boxSet)); var s = sheet[n]; if (s && num(s.boxSet) > 1) return Math.round(num(s.boxSet)); return 1; };
+  var unit = function (n) { var p = app[n] || sheet[n]; return p ? taxIn_(p.cost) : 0; };
+  var psOf = function (sl) { return num(sl.pset) > 0 ? Math.round(num(sl.pset)) : setOf(clean(sl.prize)); };
+  var fsOf = function (sl) { return num(sl.fset) > 0 ? Math.round(num(sl.fset)) : setOf(clean(sl.filled)); };
+  var costOf = function (rec) { var t = 0; (rec.slots || []).forEach(function (sl) { if (!sl.out || !clean(sl.prize)) return; t += (unit(clean(sl.prize)) || 0) * psOf(sl); }); return Math.round(t); };
+  var list = (docs.weekly || []).filter(function (r) { return r.store === T.store && r.machine === T.machine && (r.slots || []).length; })
+    .sort(function (a, b) { return String(a.createdAt || "").localeCompare(String(b.createdAt || "")); });
+  var n = 0, lines = [], kept = [];
+  list.forEach(function (rec) {
+    var before = costOf(rec), changed = [], outDelta = 0;   // outDelta＝取られた枠の個数を減らしたぶんの原価（税込）
+    (rec.slots || []).forEach(function (sl) {
+      if (clean(sl.prize) === T.prize) { var ps = psOf(sl); if (ps !== T.set) { changed.push("枠" + sl.i + (sl.out ? " 取られた" : sl.ret ? " 回収" : " 入っていた") + " ×" + ps + "→×" + T.set); if (sl.out) outDelta += unit(T.prize) * (ps - T.set); sl.pset = T.set; } }
+      if (clean(sl.filled) === T.prize) { var fs = fsOf(sl); if (fs !== T.set) { changed.push("枠" + sl.i + " 入れた ×" + fs + "→×" + T.set); sl.fset = T.set; } }
+    });
+    if (!changed.length) return;
+    var row = findDbRow("weekly", rec.id); if (!row) { kept.push(rec.id + " _app_db に行なし"); return; }
+    var stored = Math.round(num(rec.cost)), after = costOf(rec), costNote;
+    if (stored === before || stored === 0) { rec.cost = after; costNote = "原価 " + yen(stored) + "→" + yen(after) + " 円"; }   // 保存時の自動計算と一致 → 1 こ分で計算し直す
+    else { rec.cost = Math.max(0, stored - Math.round(outDelta)); costNote = "原価 " + yen(stored) + "→" + yen(rec.cost) + " 円（保存時の自動計算 " + yen(before) + " と一致しないので、ピカチュウの差分 " + yen(outDelta) + " 円だけ引いた。全部計算し直すと " + yen(after) + " 円）"; kept.push(rec.week + " " + costNote); }   // 単価が変わった・手入力などで一致しないときは差分だけ
+    rec.editedAt = nowIso(); rec.editedBy = T.by;
+    var note = "ピカチュウセレクションは 1 枠 1 こに修正（" + changed.join("、") + "。2026-12-21 依頼㉖ 自動修正）";
+    rec.memo = clean(rec.memo) ? clean(rec.memo) + " ／ " + note : note;
+    sh.getRange(row, 4, 1, 3).setValues([[nowIso(), "fix", JSON.stringify(stripId(rec))]]);
+    rematerialize(rec, docs); n++;
+    lines.push(rec.week + " " + (rec.time || "") + " " + rec.id + "：" + changed.join("、") + "／" + costNote);
+  });
+  if (n) { bumpDbVersion_(); markMetricsDirty_(); try { rebuildStock(); } catch (e) { Logger.log("rebuildStock: " + e); } }
+  return "直した " + n + " 件（南五丁目 BOX の記録 " + list.length + " 件）" + (lines.length ? "：" + lines.join("； ") : "") + (kept.length ? "／差分だけ引いた：" + kept.join("； ") : "");
+}
 /* 巡回ログに行が無い記録（id の一覧のうち）を作り直す。rematerialize は削除→追加なので、途中で実行が止まると行が消えたままになる */
 function rematerializeMissing_(ids) {
   var log = ss().getSheetByName("巡回ログ"); if (!log) return "巡回ログなし";
@@ -1210,6 +1250,9 @@ function maintenanceOnce_() {
   }
   if (!pr.getProperty("minami5Slots1219At")) {    // 2026-12-19：菊地さん「南五丁目 BOX の枠数を 15 → 10 に直して」
     try { var m15 = fixMinami5Slots_(); pr.setProperty("minami5Slots1219At", nowIso() + " " + String(m15).slice(0, 300)); } catch (e) { Logger.log("fixMinami5Slots: " + e); pr.setProperty("minami5Slots1219Err", nowIso() + " " + String(e).slice(0, 300)); }
+  }
+  if (!pr.getProperty("minami5Pika1221At")) {     // 2026-12-21（依頼㉖）：南五丁目 BOX のピカチュウセレクションは 1 枠 1 こ → 保存済みの記録の個数・原価を直す
+    try { var m16 = fixMinami5Pikachu_(); pr.setProperty("minami5Pika1221At", nowIso() + " " + String(m16).slice(0, 900)); } catch (e) { Logger.log("fixMinami5Pikachu: " + e); pr.setProperty("minami5Pika1221Err", nowIso() + " " + String(e).slice(0, 300)); }
   }
   if (!pr.getProperty("taxBasisAt")) {            // 2026-11-13：菊地さん「景品の表示を全て税込に。個店は税込で入力、インフィニティは税抜で混ざっている」→ 個店の単価を税抜に換算して 1 つの基準（D 列＝税抜）にそろえる
     try { var m7 = normalizeMasterTax_(true); pr.setProperty("taxBasisAt", nowIso() + " " + String(m7).slice(0, 300)); } catch (e) { Logger.log("normalizeMasterTax: " + e); }

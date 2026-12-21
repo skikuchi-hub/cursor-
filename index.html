@@ -608,6 +608,8 @@ td:first-child{font-family:var(--fs-body)}
 .slot .st{font-size:9px;line-height:1.2;color:var(--ink-2);margin-top:3px;font-weight:700;text-align:center;white-space:nowrap}
 .slot .setb{display:inline-block;margin-top:4px;font-size:10px;font-weight:900;font-family:var(--fs-mono);padding:1px 7px;border-radius:999px;background:var(--navy);color:var(--gold);line-height:1.5}
 .slot .setb.one{background:var(--surface);color:var(--ink-3);border:1px solid var(--line-2)}
+.set-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0 10px}
+.set-chips .set-chip{min-width:52px;min-height:44px;font-size:17px;font-weight:900;font-family:var(--fs-mono);justify-content:center}
 .slot.empty,.slot.gone{background:var(--surface-sunk);border-style:dashed}
 .slot.empty .nm,.slot.gone .nm{color:var(--ink-3);font-weight:500}
 .slot.out{background:var(--rose-wash);border-color:var(--rose)}
@@ -1782,7 +1784,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-12-19d";
+const APP_BUILD = "2026-12-21a";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -2562,7 +2564,14 @@ function renderSlotSheet(){
   const s = slotState(sl);
   const have = sl.filled || ((sl.out||sl.ret) ? "" : sl.prize);
   let body = "";
-  if (R.pick.step==="what"){
+  if (R.pick.step==="set"){                                       // ×n：この枠に入れた個数（2026-12-21 依頼㉖）
+    const cur = fillSet(sl), std = setOf(sl.filled);
+    body = `
+      <div class="sh-q">枠 ${sl.i} の「${esc(sl.filled)}」は 1 枠に 何こ 入れた？</div>
+      <div class="sh-sub">箱が小さい機械（南五丁目など）は <b>1</b>。いまは <b>×${cur}</b>${std>1?`（この景品の標準は ×${std}）`:""}。次からこの店ではこの個数が最初から入ります</div>
+      <div class="chips sh-chips set-chips">${[1,2,3,4,5,6].map(n=>`<button type="button" class="chip set-chip" data-act="sh-set" data-v="${n}" aria-pressed="${n===cur}">×${n}</button>`).join("")}</div>
+      <button type="button" class="sh-btn plain" data-act="sh-close"><span class="ic">×</span><span><b>閉じる</b></span></button>`;
+  } else if (R.pick.step==="what"){
     body = `
       <div class="sh-q">枠 ${sl.i} の「${esc(have)}」は どうした？</div>
       <button type="button" class="sh-btn" data-act="sh-out"><span class="ic">🎉</span><span><b>取られた</b><small>お客さんが取った（払出に数える）</small></span></button>
@@ -2946,7 +2955,8 @@ function openSlotPicker(sl){                                        // カリー
     onPick: v => {
       if (v==="__none"){ sl.filled=""; sl.fset=0; }
       else if (v==="__reset"){ sl.out=false; sl.ret=false; sl.filled=sl.prize||""; sl.fset=sl.pset||0; toast(`枠${sl.i} を元にもどしました`); }
-      else { sl.filled = clean(v); sl.fset = (sl.filled===clean(sl.prize) && !sl.out && !sl.ret) ? (sl.pset||0) : defaultFillSet(sl.filled); toast(`枠${sl.i} に「${sl.filled}」${sl.fset>1?`×${sl.fset}`:""}`); }
+      else { sl.filled = clean(v); sl.fset = (sl.filled===clean(sl.prize) && !sl.out && !sl.ret) ? (sl.pset||0) : defaultFillSet(sl.filled);
+             toast(`枠${sl.i} に「${sl.filled}」${sl.fset>1?`×${sl.fset}　（1 こで出すなら 枠の「×${sl.fset}」をタップ）`:""}`, sl.fset>1 ? 4000 : undefined); }   // 2026-12-21 依頼㉖：個数の変え方を案内
       drawSlots(); updateDerived(); saveDraft();
     } });
 }
@@ -2987,10 +2997,9 @@ function onRoomClick(e){
     applyNoSales(); saveDraft(); updateDerived();
     toast(R.noSales ? "売上なし（補充だけ）で保存できます" : "売上を入れてください"); return;
   }
-  if (a==="slot-set"){                                            // ×n をタップ：1 枠に入れた個数を 1→2→…→6→1 と変える
+  if (a==="slot-set"){                                            // ×n をタップ：「1 枠に何こ？」の質問カード（1〜6 を 1 タップで選ぶ。2026-12-21 依頼㉖：以前は 3→4→5→6→1 と順送りで、1 にするのに 4 回押す必要があった）
     const sl = R.slots.find(x=>x.i===+b.dataset.i); if(!sl || !sl.filled) return;
-    const n = fillSet(sl); sl.fset = n>=6 ? 1 : n+1;
-    drawSlots(); updateDerived(); saveDraft(); toast(`枠${sl.i}「${sl.filled}」を 1 枠 ${sl.fset} こ`); return;
+    R.pick = {i:sl.i, step:"set"}; drawSlots(); return;
   }
   if (a==="slot"){
     const sl = R.slots.find(x=>x.i===+b.dataset.i); if(!sl) return;
@@ -3016,6 +3025,7 @@ function onSheetClick(e){
   if (a==="sh-ret"){ sl.ret=true; sl.out=false; sl.filled=""; closeSlotSheet(); updateDerived(); return openSlotPicker(sl); }
   if (a==="sh-move"){ R.moveFrom=sl.i; R.pick=null; const ov=$("#slotSheet"); if (ov) ov.remove(); drawSlots(); toast(`動かした先の枠をタップしてください`); return; }
   if (a==="sh-put"){ sl.filled = b.dataset.v; closeSlotSheet(); toast(`枠${sl.i} に「${sl.filled}」`); return updateDerived(); }
+  if (a==="sh-set"){ const n=Math.max(1, Math.min(6, +b.dataset.v||1)); sl.fset=n; closeSlotSheet(); updateDerived(); saveDraft(); toast(`枠${sl.i}「${sl.filled}」を 1 枠 ${n} こ${n===1?"（1 こで出す）":""}`); return; }
   if (a==="sh-none"){ sl.filled=""; closeSlotSheet(); return updateDerived(); }
   if (a==="sh-reset"){ sl.out=false; sl.ret=false; sl.filled=sl.prize||""; closeSlotSheet(); toast(`枠${sl.i} を元にもどしました`); return updateDerived(); }
 }
