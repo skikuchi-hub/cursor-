@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店", "筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];   // 2026-12-17：ファミマ 3 店を追加
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-21a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-21b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -290,6 +290,7 @@ function addDoc(me, col, rec) {
   if (col === "prizes") normalizePrizeTax_(rec);            // 単価は税抜で持つ（税込で入力された分は換算。2026-11-13）
   var docs = readAllDocs();
   if (col === "weekly") applySalesDelta(rec, docs.weekly);   // 売上は月の累計入力 → 前回との差分を記録
+  if (col === "weekly") rewriteAutoBox_(rec, boxSetOfFn_(docs, readPrizeMaster().rows));   // BOX のメモは枠数（個数）の表記に（古い版のアプリから来ても揃える。依頼㉗）
   materialize(col, rec, docs);
   dbSheet().appendRow([col, rec.id, rec.createdAt, now, me.name, JSON.stringify(stripId(rec))]);
   if (col === "stock" || col === "weekly" || col === "prizes") { try { rebuildStock(); } catch (e) { Logger.log("rebuildStock: " + e); } }
@@ -379,6 +380,63 @@ function rewriteAutoMoney(rec) {
   if (at >= 0) parts[at] = money; else parts.unshift(money);
   rec.auto = parts.join(" ｜ ");
   return rec;
+}
+/* ===== BOX のメモ（auto）の「出／補充／回収」を枠数（個数）の表記にする（2026-12-21 依頼㉗） =====
+   竹下 BOX 12/19：枠 1 のピカチュウセレクション（3 こ入り）が取られ原価は 3 こ分で正しいのに、メモが「出 モンコレ ピカチュウセレクション①1」
+   （末尾の 1 は枠数）だったので「1 個で記録された」と誤解された。アプリの boxMemoParts と同じ並び・同じ表記：「名前 1枠（3こ）」「名前 2枠（6こ）」。
+   個数は枠ごとの pset（取られた・回収）／fset（入れた）。無い古い記録は景品の BOX 1 枠の個数（アプリ登録 → prizeOpt → 景品マスタ → 1） */
+function boxSetOfFn_(docs, master) {
+  var app = {}; (docs.prizes || []).forEach(function (d) { if (d.name && !(d.name in app)) app[d.name] = d; });
+  var sheet = {}; (master || []).forEach(function (r) { if (r.name && !(r.name in sheet)) sheet[r.name] = r; });
+  var opt = {}; (docs.settings || []).forEach(function (d) { if (d.id === "prizeOpt" && d.opts) opt = d.opts; });
+  return function (n) { n = clean(n); var p = app[n]; if (p && num(p.boxSet) > 1) return Math.round(num(p.boxSet)); var o = opt[n] || {}; if (num(o.boxSet) > 1) return Math.round(num(o.boxSet)); var s = sheet[n]; if (s && num(s.boxSet) > 1) return Math.round(num(s.boxSet)); return 1; };
+}
+function boxMemoParts_(slots, setOf) {
+  var ps = function (sl) { return num(sl.pset) > 0 ? Math.round(num(sl.pset)) : setOf(sl.prize); };
+  var fs = function (sl) { return num(sl.fset) > 0 ? Math.round(num(sl.fset)) : setOf(sl.filled); };
+  var outN = {}, outQ = {}, retN = {}, retQ = {}, startN = {}, startQ = {}, endN = {}, endQ = {}, filN = {}, filQ = {};
+  (slots || []).forEach(function (sl) {
+    var pz = clean(sl.prize), fl = clean(sl.filled);
+    if (sl.out && pz) { outN[pz] = (outN[pz] || 0) + 1; outQ[pz] = (outQ[pz] || 0) + ps(sl); }
+    if (sl.ret && pz) { retN[pz] = (retN[pz] || 0) + 1; retQ[pz] = (retQ[pz] || 0) + ps(sl); }
+    if (pz && !sl.out && !sl.ret) { startN[pz] = (startN[pz] || 0) + 1; startQ[pz] = (startQ[pz] || 0) + ps(sl); }   // アプリの boxRefill／boxRefillQty と同じ：新しく入れた数＝帰るときの数 − 着いたとき残っていた数
+    if (fl) { endN[fl] = (endN[fl] || 0) + 1; endQ[fl] = (endQ[fl] || 0) + fs(sl); }
+  });
+  Object.keys(endN).forEach(function (n) { var d = endN[n] - (startN[n] || 0); if (d > 0) filN[n] = d; var q = endQ[n] - (startQ[n] || 0); if (q > 0) filQ[n] = q; });
+  var line = function (N, Q) { return Object.keys(N).map(function (k) { return k + " " + N[k] + "枠（" + (Q[k] || N[k]) + "こ）"; }).join("、"); };
+  return { out: line(outN, outQ), fill: line(filN, filQ), ret: line(retN, retQ) };
+}
+/* 記録の auto の「出／補充／回収」の部分だけを slots から作り直す（4人機・slots の無い記録は触らない）。setOf は boxSetOfFn_ */
+function rewriteAutoBox_(rec, setOf) {
+  if (!rec || !(rec.slots || []).length) return rec;
+  var bm = boxMemoParts_(rec.slots, setOf);
+  var fresh = [bm.out ? "出 " + bm.out : "", bm.fill ? "補充 " + bm.fill : "", bm.ret ? "回収 " + bm.ret : ""].filter(Boolean);
+  var parts = String(rec.auto || "").split(" ｜ ").filter(Boolean), rest = parts.filter(function (p) { return !/^(出|補充|回収) /.test(p); });
+  var at = -1; for (var i = 0; i < rest.length; i++) if (/^売上[\d,]+円/.test(rest[i])) { at = i; break; }
+  at = at < 0 ? (rest.length && /^補充だけ/.test(rest[0]) ? 1 : 0) : at + 1;
+  rec.auto = rest.slice(0, at).concat(fresh, rest.slice(at)).join(" ｜ ");
+  return rec;
+}
+/* 一度だけ：保存済みの BOX の記録のメモ（auto）を新しい表記にし、_app_db の json と巡回ログの メモ列 を書き換える。
+   原価・払出・売上・editedAt は触らない（表記だけ）。何度走っても同じ（すでに新しい表記の記録は飛ばす）。budgetMs を超えたら残りは次回 */
+function fixBoxAutoMemo_(budgetMs) {
+  var t0 = Date.now(), docs = readAllDocs(), setOf = boxSetOfFn_(docs, readPrizeMaster().rows), sh = dbSheet();
+  var list = (docs.weekly || []).filter(function (r) { return (r.slots || []).length && /(^| ｜ )(出|補充|回収) /.test(String(r.auto || "")); });
+  var todo = list.filter(function (r) { var before = String(r.auto || ""); rewriteAutoBox_(r, setOf); return r.auto !== before; });
+  if (!todo.length) return { done: true, msg: "直す記録なし（BOX の記録 " + list.length + " 件）" };
+  var log = ss().getSheetByName("巡回ログ"), logId = log ? idColumn(log, false) : 0, memoCol = log ? (hcol_(headerMap_(log), "メモ") || 10) : 0;
+  var logVals = (log && logId && log.getLastRow() > 1) ? log.getRange(2, 1, log.getLastRow() - 1, Math.max(logId, memoCol)).getValues() : [];
+  var logRow = {}; logVals.forEach(function (rv, i) { logRow[String(rv[logId - 1])] = i + 2; });
+  var n = 0, left = 0, lines = [];
+  for (var i = 0; i < todo.length; i++) {
+    if (budgetMs && Date.now() - t0 > budgetMs) { left = todo.length - i; break; }
+    var rec = todo[i], row = findDbRow("weekly", rec.id); if (!row) continue;
+    sh.getRange(row, 4, 1, 3).setValues([[nowIso(), "memo", JSON.stringify(stripId(rec))]]);
+    if (logRow[rec.id]) log.getRange(logRow[rec.id], memoCol).setValue(sheetMemo(rec));
+    n++; if (lines.length < 6) lines.push(rec.week + " " + rec.store + " " + rec.machine + "：" + rec.auto.split(" ｜ ").filter(function (p) { return /^(出|補充|回収) /.test(p); }).join(" ｜ "));
+  }
+  if (n) bumpDbVersion_();
+  return { done: !left, msg: "メモを直した " + n + " 件（BOX の記録 " + list.length + " 件、対象 " + todo.length + " 件" + (left ? "、残り " + left + " 件は次回" : "") + "）" + (lines.length ? "：" + lines.join("； ") : "") };
 }
 /* 既存の記録を全部、累計入力→差分のルールで計算し直し、_app_db と巡回ログ（プレイ数）・部屋別ログ（ペア売上）を更新する。
    何度実行しても結果は同じ。エディタから実行 */
@@ -557,7 +615,7 @@ function updateDoc(me, col, id, obj) {
   rec.editedAt = nowIso(); rec.editedBy = me.name;
   var docs = readAllDocs();
   docs.weekly = docs.weekly.map(function (r) { return r.id === id ? rec : r; });
-  applySalesDelta(rec, docs.weekly);
+  applySalesDelta(rec, docs.weekly); rewriteAutoBox_(rec, boxSetOfFn_(docs, readPrizeMaster().rows));
   sh.getRange(row, 4, 1, 3).setValues([[nowIso(), me.name, JSON.stringify(stripId(rec))]]);
   rematerialize(rec, docs);
   var recs = recomputeLater_(rec.store, rec.machine, rec.createdAt, id, docs, Math.max(0, 18000 - (Date.now() - t0)));   // あとの訪問（同じ店舗・機械）を作り直す。保存開始から 18 秒で終わらない分は 10 分ごとの処理に回す（アプリの時間切れ対策）
@@ -1250,6 +1308,9 @@ function maintenanceOnce_() {
   }
   if (!pr.getProperty("minami5Slots1219At")) {    // 2026-12-19：菊地さん「南五丁目 BOX の枠数を 15 → 10 に直して」
     try { var m15 = fixMinami5Slots_(); pr.setProperty("minami5Slots1219At", nowIso() + " " + String(m15).slice(0, 300)); } catch (e) { Logger.log("fixMinami5Slots: " + e); pr.setProperty("minami5Slots1219Err", nowIso() + " " + String(e).slice(0, 300)); }
+  }
+  if (!pr.getProperty("boxMemo1221At")) {         // 2026-12-21（依頼㉗）：BOX のメモ（auto）の「出 ○○1」を「出 ○○ 1枠（3こ）」に。_app_db と巡回ログのメモ列を書き換える（1 回 150 秒まで、残りは次回）
+    try { var m17 = fixBoxAutoMemo_(150000); pr.setProperty(m17.done ? "boxMemo1221At" : "boxMemo1221Progress", nowIso() + " " + String(m17.msg).slice(0, 900)); } catch (e) { Logger.log("fixBoxAutoMemo: " + e); pr.setProperty("boxMemo1221Err", nowIso() + " " + String(e).slice(0, 300)); }
   }
   if (!pr.getProperty("minami5Pika1221At")) {     // 2026-12-21（依頼㉖）：南五丁目 BOX のピカチュウセレクションは 1 枠 1 こ → 保存済みの記録の個数・原価を直す
     try { var m16 = fixMinami5Pikachu_(); pr.setProperty("minami5Pika1221At", nowIso() + " " + String(m16).slice(0, 900)); } catch (e) { Logger.log("fixMinami5Pikachu: " + e); pr.setProperty("minami5Pika1221Err", nowIso() + " " + String(e).slice(0, 300)); }

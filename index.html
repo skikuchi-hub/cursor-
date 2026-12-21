@@ -328,7 +328,7 @@ body.gbar-on #p-log{padding-bottom:72px}
 .cf-sub{font-size:12px;color:var(--ink-3);margin:2px 0 8px}
 .cf-warn{background:var(--danger-wash);color:var(--danger-ink);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.5;margin-bottom:8px;font-weight:700}
 .cf-t{width:100%;border-collapse:collapse;font-size:13px}
-.cf-t td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top;text-align:left}
+.cf-t td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top;text-align:left;white-space:normal}   /* 全体の td は nowrap。確認カードは iPhone 幅で折り返す（依頼㉗） */
 .cf-t td.k{width:44px;font-weight:800;color:var(--ink-2);white-space:nowrap}
 .cf-t .dim{color:var(--ink-3)}.cf-t .warn{color:var(--danger-ink);font-weight:700}
 .cf-tot{margin-top:10px;padding-top:8px;border-top:2px solid var(--line);font-size:13.5px}
@@ -1784,7 +1784,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-12-21a";
+const APP_BUILD = "2026-12-21b";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -3094,19 +3094,40 @@ function mainPrize(){
   R.rooms.forEach(rm=>{ const p=roomPays(rm)||0; if(rm.prize && p>bp){bp=p;best=rm.prize;} });
   return best || (R.rooms.find(rm=>rm.prize)||{}).prize || "";
 }
+/* BOX のメモ用：景品ごとに「枠数（個数）」を出す（2026-12-21 依頼㉗：「ピカチュウセレクション①1」の末尾の 1 が枠数なのに「1 個で記録された」と誤解された）。
+   出＝取られた枠（個数は pset、無ければ景品の BOX 1 枠の個数）、補充＝新しく入れた枠と個数（boxRefill／boxRefillQty）、回収＝回収した枠と個数。
+   表記：「名前 1枠（3こ）」「名前 2枠（6こ）」「名前 1枠（1こ）」。esc を渡すと HTML 用に名前をエスケープする */
+function boxCountText(n, q){ return `${n}枠（${q}こ）`; }
+function boxMemoParts(slots, escFn){
+  const e = escFn || (x=>x);
+  const outN={}, outQ={}, retN={}, retQ={};
+  (slots||[]).forEach(sl=>{
+    if (sl.out && sl.prize){ outN[sl.prize]=(outN[sl.prize]||0)+1; outQ[sl.prize]=(outQ[sl.prize]||0)+slotSet(sl); }
+    if (sl.ret && sl.prize){ retN[sl.prize]=(retN[sl.prize]||0)+1; retQ[sl.prize]=(retQ[sl.prize]||0)+slotSet(sl); }
+  });
+  const fil = boxRefill(slots), fq = boxRefillQty(slots);
+  const line = (N,Q) => Object.keys(N).map(k=>`${e(k)} ${boxCountText(N[k], Q[k]||N[k])}`).join("、");
+  return { out: line(outN,outQ), fill: line(fil,fq), ret: line(retN,retQ) };
+}
+/* 保存済みの記録のメモ（auto）の BOX の「出／補充／回収」を枠ごとの個数から新しい表記で作り直す（古い記録を表示するとき用。4人機はそのまま） */
+function displayAuto(r){
+  const auto = String((r&&r.auto)||"");
+  if (!r || !(r.slots||[]).length) return auto;
+  const bm = boxMemoParts(r.slots);
+  const fresh = [bm.out?`出 ${bm.out}`:"", bm.fill?`補充 ${bm.fill}`:"", bm.ret?`回収 ${bm.ret}`:""].filter(Boolean);
+  const parts = auto.split(" ｜ ").filter(Boolean), rest = parts.filter(p=>!/^(出|補充|回収) /.test(p));
+  let at = rest.findIndex(p=>/^売上[\d,]+円/.test(p)); at = at<0 ? (rest.length && /^補充だけ/.test(rest[0]) ? 1 : 0) : at+1;
+  rest.splice(at, 0, ...fresh);
+  return rest.join(" ｜ ");
+}
 function autoMemo(){
   if(!R) return "";
   if (R.type==="box"){
-    const out={};
-    R.slots.forEach(sl=>{ if (sl.out && sl.prize) out[sl.prize]=(out[sl.prize]||0)+1; });
-    const fil = boxRefill(R.slots), bk = boxReturn(R.slots);
-    const o = Object.keys(out).map(k=>`${k}${out[k]}`).join(" ");
-    const f = Object.keys(fil).map(k=>`${k}${fil[k]}`).join(" ");
-    const k2 = Object.keys(bk).map(k=>`${k}${bk[k]}`).join(" ");
+    const bm = boxMemoParts(R.slots);
     const seats = R.slots.filter(sl=>sl.out).map(sl=>sl.i).join(",");
     const mv = R.slots.filter(sl=>slotMoved(sl)||slotGone(sl)).length;
     const sb = salesDelta("sBox");
-    return [`売上${yen(sb.delta)}円${sb.has?`（累計${yen(sb.cur)}円）`:""}`, o?`出 ${o}`:"", f?`補充 ${f}`:"", k2?`回収 ${k2}`:"",
+    return [`売上${yen(sb.delta)}円${sb.has?`（累計${yen(sb.cur)}円）`:""}`, bm.out?`出 ${bm.out}`:"", bm.fill?`補充 ${bm.fill}`:"", bm.ret?`回収 ${bm.ret}`:"",
             mv?`配置変更 ${mv}枠`:"", seats?`出た枠 ${seats}`:""].filter(Boolean).join(" ｜ ");
   }
   const dab = salesDelta("sAB"), dcd = salesDelta("sCD");
@@ -3781,10 +3802,9 @@ function visitSummaryHtml(warns){
   const rowsHtml = R.type==="4p"
     ? R.rooms.map(rm=>{ const p=roomPays(rm); const parts=[]; if (p!==null) parts.push(`取られた <b>${p}</b>`); const sw = addPrizeOf(rm)&&addPrizeOf(rm)!==clean(rm.prize)&&num(rm.add)>0; if (sw) parts.push(`<span class="warn">入れ替え</span> ${esc(rm.prize||"")} 抜き <b>${num(rm.take)}</b> → <b>${esc(addPrizeOf(rm))}</b> を <b>+${num(rm.add)}</b>`); else { if (num(rm.add)>0) parts.push(`補充 <b>+${num(rm.add)}</b>`); if (num(rm.take)>0) parts.push(`回収 <b>${num(rm.take)}</b>`); } if (rm.fixBefore) parts.push(`数え直し <b>${num(rm.before)}</b> こ`); if (rm.counter!=="") parts.push(`カウンター ${esc(rm.counter)}`);
         return `<tr><td class="k">${rm.k}</td><td>${esc(rm.prize||"—")}</td><td>${parts.join("　")||"<span class=\"dim\">変化なし</span>"}</td></tr>`; }).join("")
-    : (()=>{ const out=R.slots.filter(sl=>sl.out); const rf=boxRefill(R.slots), rq=boxRefillQty(R.slots);
-        const f=Object.keys(rf).map(n=>`${esc(n)}×${rf[n]}${(rq[n]||0)!==rf[n]?`<b>（計 ${rq[n]||0}こ）</b>`:""}`).join("、");
+    : (()=>{ const out=R.slots.filter(sl=>sl.out); const bm=boxMemoParts(R.slots, esc);   // 「名前 1枠（3こ）」：枠数と個数の両方（依頼㉗）
         const rt=R.slots.filter(sl=>sl.ret&&sl.prize); const mv=R.slots.filter(sl=>slotMoved(sl)||slotGone(sl)).length;
-        return `<tr><td class="k">取られた</td><td colspan="2">${out.length?out.map(sl=>`${sl.i}番 ${esc(sl.prize||"")}${slotSet(sl)>1?`<b>（${slotSet(sl)}こ入り）</b>`:""}`).join("、"):"<span class=\"dim\">なし</span>"}</td></tr><tr><td class="k">入れた</td><td colspan="2">${f||"<span class=\"dim\">なし</span>"}</td></tr>${rt.length?`<tr><td class="k">回収</td><td colspan="2">${rt.map(sl=>`${sl.i}番 ${esc(sl.prize)}`).join("、")}（在庫に戻す）</td></tr>`:""}${mv?`<tr><td class="k">動かした</td><td colspan="2">${mv} 枠</td></tr>`:""}`; })();
+        return `<tr><td class="k">取られた</td><td colspan="2">${out.length?`${out.map(sl=>`${sl.i}番 ${esc(sl.prize||"")}<b>（${slotSet(sl)}こ入り）</b>`).join("、")}${out.length>1?`<div class="dim">＝ ${bm.out}</div>`:""}`:"<span class=\"dim\">なし</span>"}</td></tr><tr><td class="k">入れた</td><td colspan="2">${bm.fill?`<b>${bm.fill}</b>`:"<span class=\"dim\">なし</span>"}</td></tr>${rt.length?`<tr><td class="k">回収</td><td colspan="2">${rt.map(sl=>`${sl.i}番 ${esc(sl.prize)}<b>（${slotSet(sl)}こ入り）</b>`).join("、")}（在庫に戻す）${rt.length>1?`<div class="dim">＝ ${bm.ret}</div>`:""}</td></tr>`:""}${mv?`<tr><td class="k">動かした</td><td colspan="2">${mv} 枠</td></tr>`:""}`; })();
   const sales = R.noSales ? `<tr><td class="k">売上</td><td colspan="2">見ていない（補充だけ）。累計は前回のまま</td></tr>` : ["sAB","sCD","sBox"].filter(f=> R.type==="4p" ? f!=="sBox" : f==="sBox").map(f=>{ const d=salesDelta(f);
     return d.mode==="count"
       ? `<tr><td class="k">${FN[f]}</td><td>今日数えた <b>${yen(d.delta)}円</b>${d.blank?' <span class="dim">（空欄＝見ていない）</span>':""}</td><td>${d.has?`前回累計 ${yen(d.prev)}円 ＋ ${yen(d.delta)}円 ＝ `:"初回　"}累計 ${yen(d.cur)}円</td></tr>`
@@ -4406,11 +4426,8 @@ function renderLogList(){
     const ratio = sales>0 ? num(r.cost)/sales : null, stt=costStatus(ratio);
     let roomLine;
     if (r.mtype==="box" || (r.slots||[]).length){
-      const out={}; (r.slots||[]).forEach(x=>{ if(x.out&&x.prize) out[x.prize]=(out[x.prize]||0)+1; });
-      const names = Object.keys(out), rf = boxRefill(r.slots), rq = boxRefillQty(r.slots), bk = boxReturn(r.slots);
-      roomLine = [names.length ? "出た："+names.map(n=>`${esc(n)}×${out[n]}`).join("　") : "",
-                  Object.keys(rf).length ? "入れた："+Object.keys(rf).map(n=>`${esc(n)}×${rf[n]}${(rq[n]||0)!==rf[n]?`（${rq[n]||0}こ）`:""}`).join("　") : "",
-                  Object.keys(bk).length ? "回収："+Object.keys(bk).map(n=>`${esc(n)}×${bk[n]}`).join("　") : ""].filter(Boolean).join("　／　");
+      const bm = boxMemoParts(r.slots, esc);   // 「名前 1枠（3こ）」：枠数と個数の両方（依頼㉗）
+      roomLine = [bm.out ? "出た："+bm.out : "", bm.fill ? "入れた："+bm.fill : "", bm.ret ? "回収："+bm.ret : ""].filter(Boolean).join("　／　");
     } else {
       roomLine = (r.rooms||[]).filter(x=>x.prize||x.counter!=="").map(x=>
         `${x.k==="-"?"":x.k+":"}${esc(x.prize||"—")}${x.before===""?"":" "+x.before}${num(x.add)>0?` +${esc(x.addPrize)}${x.add}`:""}${num(x.take)>0?` −回収${num(x.take)}`:""}`).join("　");
@@ -5058,7 +5075,7 @@ const SHEETS = [
 ];
 const ROOM_HEAD = ["訪問日","店舗","機械","部屋","カウンター数","カウンター差","ペア売上","景品","補充前数","補充景品","補充数","払出数","回収数"];
 function sheetMemo(r){
-  return [r.auto||"", r.memo||""].filter(Boolean).join(" ｜ ");
+  return [displayAuto(r), r.memo||""].filter(Boolean).join(" ｜ ");   // BOX の出／補充／回収は枠数（個数）の新しい表記で（依頼㉗）
 }
 function roomLines(rows){
   const out=[];
