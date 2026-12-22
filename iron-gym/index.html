@@ -1306,7 +1306,7 @@ $('bkIn').onchange=e=>{
 /* ---------- 減量プラン(体組成・週間チェック) ---------- */
 const NOW=new Date();
 const BK='gym-body-v1';
-const PLAN={start:'2026-11-27',w0:78.5,bf0:26.9,mu0:54.3,lean:57.4,bfT:15,kcal:1800,prot:100,steps:8000,perWk:0.4,muMin:53.5,wk1:'2026-11-23'};
+const PLAN={start:'2026-11-27',w0:78.5,bf0:26.9,mu0:54.3,lean:57.4,bfT:15,kcal:1800,prot:100,fat:50,steps:8000,perWk:0.4,muMin:53.5,wk1:'2026-11-23'};
 const pad2=n=>String(n).padStart(2,'0');
 const isoD=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 const numOr=v=>{const n=parseFloat(v);return isFinite(n)?n:null};
@@ -1382,7 +1382,8 @@ function pruneImgs(){
 const TK='gym-tomb-v1';
 let TOMB=(()=>{try{const a=ls.get(TK,[]);return Array.isArray(a)?a.filter(x=>typeof x==='string').slice(-400):[]}catch(e){return[]}})();
 function tombAdd(id){if(!id||TOMB.includes(id))return;TOMB.push(String(id));if(TOMB.length>400)TOMB=TOMB.slice(-400);try{ls.set(TK,TOMB)}catch(e){}}
-function saveMeals(){
+function saveMeals(){try{MEALS.forEach(m=>{if(m.f==null&&m.d>=FAT_FROM&&m.est!=='wait'&&m.est!=='err'&&m.k>0)m.f=fatEst(m.k)})}catch(e){}
+  
   pruneImgs();
   try{ls.set(MK,MEALS)}catch(e){}
 }
@@ -1396,7 +1397,8 @@ let HSTEPS=(()=>{try{const o=JSON.parse(localStorage.getItem(HK)||'{}');return o
 function hSteps(d){const v=HSTEPS[d];return typeof v==='number'&&isFinite(v)&&v>0?v:0}
 function dSteps(d){return Math.min(99999,hSteps(d)+tmSteps(d))}
 function autoStepDays(ws,we){let n=0;for(let d=new Date(ws);d<we;d=new Date(d.getTime()+DAY)){if(dSteps(isoD(d))>=PLAN.steps)n++}return n}
-function dayTot(d){return MEALS.filter(m=>m.d===d).reduce((s,m)=>({k:s.k+m.k,p:s.p+m.p}),{k:0,p:0})}
+const FAT_FROM='2026-12-22',fatEst=k=>Math.round(k*0.28/9);
+function dayTot(d){return MEALS.filter(m=>m.d===d).reduce((s,m)=>({k:s.k+m.k,p:s.p+m.p,f:s.f+(m.f>0?m.f:0)}),{k:0,p:0,f:0})}
 function autoPDays(ws,we){
   const by={};MEALS.forEach(m=>{const d=P(m.d);if(d>=ws&&d<we)by[m.d]=(by[m.d]||0)+m.p});
   return Object.values(by).filter(v=>v>=130).length;
@@ -1459,6 +1461,7 @@ function renderMeals(){
   $('mSum').innerHTML=
    '<div class="r"><span>'+(isT?'今日':md(td0))+'の合計</span><b class="num'+(tot.k>PLAN.kcal?' over':'')+'">'+comma(Math.round(tot.k))+' / '+comma(PLAN.kcal)+'kcal</b></div><div class="tk"><i style="width:'+kp+'%"></i></div>'+
    '<div class="r"><span>タンパク質</span><b class="num">'+Math.round(tot.p)+' / '+PLAN.prot+'g</b></div><div class="tk"><i class="pp" style="width:'+pp+'%"></i></div>'+
+   '<div class="r"><span>脂質(上限目安)</span><b class="num'+(tot.f>PLAN.fat?' over':'')+'">'+Math.round(tot.f)+' / '+PLAN.fat+'g</b></div><div class="tk"><i style="width:'+Math.min(100,tot.f/PLAN.fat*100)+'%'+(tot.f>PLAN.fat?';background:#ff6b70':'')+'"></i></div>'+
    (tmKcal(td0)>0?'<div class="r"><span>運動消費(ランニングマシン)</span><b class="num">−'+comma(tmKcal(td0))+'kcal</b></div><div class="r"><span>差引</span><b class="num">'+comma(Math.round(tot.k-tmKcal(td0)))+'kcal</b></div>':'')+
    (tot.k>PLAN.kcal?'<div class="r over">'+comma(PLAN.kcal)+'kcalを'+comma(Math.round(tot.k-PLAN.kcal))+'kcal超えています。夜の主食を半量にします。</div>':'');
   $('mSt').textContent=L2.length?(isT?'今日 ':md(td0)+' ')+L2.length+'食':(isT?'今日は未記録':md(td0)+'は未記録');
@@ -1542,14 +1545,14 @@ async function estMeal(id){
   }catch(e){err=String(e&&e.message||e)}
   estBusy.delete(id);
   if(j){
-    if(!tx)m.n=j.name;m.k=j.kcal;m.p=j.protein;m.note=(tx?'一般的な値で概算 ':'')+(j.note||'');delete m.est;delete m.errc;delete m.prov;
+    if(!tx)m.n=j.name;m.k=j.kcal;m.p=j.protein;if(j.fat!=null)m.f=j.fat;else delete m.f;m.note=(tx?'一般的な値で概算 ':'')+(j.note||'');delete m.est;delete m.errc;delete m.prov;
     saveMeals();renderMeals();renderCut();
     const tt=dayTot(m.d);toast('計算できました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g  合計 '+comma(Math.round(tt.k))+'kcal');return;
   }
   if(m.prov){delete m.prov;m.note='内蔵の一般値(AI計算に失敗したため) ';delete m.est;saveMeals();renderMeals();renderCut();return}
   const fb=tx&&err!=='nofood'?(f=>f&&{k:f.k*(m.q||1),p:f.p*(m.q||1)})(fbEst(m.n.replace(/ ×\d+$/,''))):null;
   if(fb){
-    m.k=fb.k;m.p=fb.p;m.note='内蔵の一般値(AI計算に失敗したため) ';delete m.est;delete m.errc;
+    m.k=fb.k;m.p=fb.p;delete m.f;m.note='内蔵の一般値(AI計算に失敗したため) ';delete m.est;delete m.errc;
     saveMeals();renderMeals();renderCut();
     toast('一般値で記録しました ✓',m.n+' 約'+m.k+'kcal / P'+m.p+'g','ok');return;
   }
@@ -1839,7 +1842,7 @@ function renderToday(){
      '<div class="hpm">'+km+'</div><div class="hps">食べた量 '+comma(k)+' / '+comma(PLAN.kcal)+'kcal</div></div>'+
      '<div class="hp"><div class="hpl"><span>タンパク質(目標まで)</span><b class="num">'+pr+'<small>g 残り</small></b></div>'+
      '<div class="hpb '+pc+'"><i style="width:'+Math.round(pp*100)+'%"></i></div>'+
-     '<div class="hpm">'+pm+'</div><div class="hps">食べた量 '+p+' / '+PLAN.prot+'g</div></div>'+
+     '<div class="hpm">'+pm+'</div><div class="hps">食べた量 '+p+' / '+PLAN.prot+'g ・ 脂質 '+Math.round(dayTot(isoD(new Date())).f)+' / '+PLAN.fat+'g</div></div>'+
      '<button type="button" class="hpg" data-go="meal">食事を登録する</button>';
   }
   /* ② 今日のトレ */
@@ -2184,7 +2187,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261222131904';
+const BUILD='20261222132157';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
