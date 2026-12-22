@@ -1306,7 +1306,7 @@ $('bkIn').onchange=e=>{
 /* ---------- 減量プラン(体組成・週間チェック) ---------- */
 const NOW=new Date();
 const BK='gym-body-v1';
-const PLAN={start:'2026-11-27',w0:78.5,bf0:26.9,mu0:54.3,lean:57.4,bfT:15,kcal:1800,prot:140,steps:8000,perWk:0.4,muMin:53.5,wk1:'2026-11-23'};
+const PLAN={start:'2026-11-27',w0:78.5,bf0:26.9,mu0:54.3,lean:57.4,bfT:15,kcal:1800,prot:100,steps:8000,perWk:0.4,muMin:53.5,wk1:'2026-11-23'};
 const pad2=n=>String(n).padStart(2,'0');
 const isoD=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 const numOr=v=>{const n=parseFloat(v);return isFinite(n)?n:null};
@@ -2023,9 +2023,10 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 /* ---------- 食事制限(残りkcal・計画ライン・週次判定) ---------- */
 (function(){
   const DK='gym-diet-v1';
-  let D=Object.assign({age:35,h:171,w0:78,wt:66,dl:'2027-06-30',act:1.4,kcal:1800,prot:140,spread:3,floor:1500,pfloor:125,capK:0,capP:20,steps:8000,sfloor:6000,capS:2000,wsp:2,dis:'',log:[]},ls.get(DK,{})||{});
+  let D=Object.assign({age:35,h:171,w0:78,wt:66,dl:'2027-06-30',act:1.4,kcal:1800,prot:100,spread:3,floor:1500,pfloor:85,capK:0,capP:20,steps:8000,sfloor:6000,capS:2000,wsp:2,dis:'',log:[]},ls.get(DK,{})||{});
   const nm=(v,lo,hi,d)=>{const n=parseFloat(v);return isFinite(n)&&n>=lo&&n<=hi?n:d};
-  function norm(){D.age=nm(D.age,15,90,35);D.h=nm(D.h,120,220,171);D.w0=nm(D.w0,30,200,78);D.wt=nm(D.wt,30,200,66);if(!/^\d{4}-\d{2}-\d{2}$/.test(D.dl))D.dl='2027-06-30';D.act=nm(D.act,1.1,2.2,1.4);D.kcal=Math.round(nm(D.kcal,1000,4000,1800));D.prot=Math.round(nm(D.prot,60,300,140));D.spread=Math.round(nm(D.spread,1,14,3));D.floor=Math.round(nm(D.floor,1000,3000,1500));D.pfloor=Math.round(nm(D.pfloor,60,300,125));D.capK=Math.round(nm(D.capK,0,1000,0));D.capP=Math.round(nm(D.capP,0,100,20));D.steps=Math.round(nm(D.steps,1000,40000,8000));D.sfloor=Math.round(nm(D.sfloor,0,40000,6000));D.capS=Math.round(nm(D.capS,0,10000,2000));D.wsp=Math.round(nm(D.wsp,1,8,2));if(!Array.isArray(D.log))D.log=[]}
+  if(!D.pv2){D.prot=100;D.pfloor=85;D.pv2=1}
+  function norm(){D.age=nm(D.age,15,90,35);D.h=nm(D.h,120,220,171);D.w0=nm(D.w0,30,200,78);D.wt=nm(D.wt,30,200,66);if(!/^\d{4}-\d{2}-\d{2}$/.test(D.dl))D.dl='2027-06-30';D.act=nm(D.act,1.1,2.2,1.4);D.kcal=Math.round(nm(D.kcal,1000,4000,1800));D.prot=Math.round(nm(D.prot,60,300,100));D.spread=Math.round(nm(D.spread,1,14,3));D.floor=Math.round(nm(D.floor,1000,3000,1500));D.pfloor=Math.round(nm(D.pfloor,60,300,85));D.capK=Math.round(nm(D.capK,0,1000,0));D.capP=Math.round(nm(D.capP,0,100,20));D.steps=Math.round(nm(D.steps,1000,40000,8000));D.sfloor=Math.round(nm(D.sfloor,0,40000,6000));D.capS=Math.round(nm(D.capS,0,10000,2000));D.wsp=Math.round(nm(D.wsp,1,8,2));if(!Array.isArray(D.log))D.log=[]}
   norm();const dsave=()=>ls.set(DK,D);
   /* 前日までの過不足を翌日以降の目標に繰り越す(直近14日・記録が800kcal未満の日は除外) */
   const CS='2026-12-05';
@@ -2183,7 +2184,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
 })();
 
 /* 公開版が更新されていたら、起動時に1回だけ自動で再読み込みする(GitHub Pagesの古いキャッシュ対策) */
-const BUILD='20261222130851';
+const BUILD='20261222131904';
 try{if(BUILD!=='__BUILD__'){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.b&&j.b!==BUILD&&!sessionStorage.getItem('gym-rl-'+j.b)){sessionStorage.setItem('gym-rl-'+j.b,'1');location.reload()}}).catch(()=>{})}}catch(e){}
 
 /* 起動時は必ず最上部から表示する(ヘッダーが上に食い込んだまま開くのを防ぐ) */
