@@ -591,7 +591,7 @@ function aggAll(){
   if (S.agg) return S.agg;
   const out = {};
   (S.prizes||[]).forEach(p=>{
-    const P = {prize:p.name, unit:num(p.unit), days:0, plays:0, pays:0, playsKnown:false, n:0, last:"", stores:{}, stock:p.stock, est:!!p.est, tokens:nameTokens(p.name)};
+    const P = {prize:p.name, unit:num(p.unit), free:!!p.free, days:0, plays:0, pays:0, playsKnown:false, n:0, last:"", stores:{}, stock:p.stock, est:!!p.est, tokens:nameTokens(p.name)};   // free＝無料（0 円）の景品（依頼㉘）
     (p.ev||[]).forEach(e=>{
       const [date, store, days, plays, pays] = e;
       P.n++; P.days+=num(days); P.pays+=(pays===null||pays===undefined)?0:num(pays); if (plays!==null && plays!==undefined){ P.plays+=num(plays); P.playsKnown=true; } if (date>P.last) P.last=date;
@@ -601,7 +601,7 @@ function aggAll(){
     P.pacePerWeek = P.days>0 ? P.pays/P.days*7 : 0;
     P.weeksLeft = (P.stock!==null && P.stock!==undefined && P.pacePerWeek>0) ? P.stock/P.pacePerWeek : null;
     P.sales = P.playsKnown ? P.plays*PLAY_PRICE : null;
-    P.cost = P.unit ? P.pays*P.unit : null;
+    P.cost = (P.unit || P.free) ? P.pays*P.unit : null;   // 無料の景品は原価 0（単価未登録の null と区別）
     P.ratio = (P.sales && P.cost!==null && P.sales>0) ? P.cost/P.sales : null;
     P.nOf = (P.playsKnown && P.pays>0) ? P.plays/P.pays : null;
     Object.values(P.stores).forEach(St=>{ St.paysPerDay = St.days>0 ? St.pays/St.days : 0; });

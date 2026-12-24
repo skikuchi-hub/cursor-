@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店", "筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];   // 2026-12-17：ファミマ 3 店を追加
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-21b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-24a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -697,7 +697,8 @@ function readPrizeMaster() {
       name: name, vendor: clean(g(r, "vendor")), kind: clean(g(r, "kind")),
       cost: n(g(r, "cost"), 0), rate: n(g(r, "rate"), null), qty: n(g(r, "qty"), 0), stock: n(g(r, "stock"), null), memo: clean(g(r, "memo")),
       boxSet: Math.max(1, n(g(r, "boxSet"), 1)),   // BOX 1 枠に入れる個数（3 個セットなど）。空なら 1
-      appId: clean(g(r, "appId"))                     // アプリで登録した景品の行（アプリ側は買った数量を二重に数えないための目印。2026-11-12）
+      appId: clean(g(r, "appId")),                    // アプリで登録した景品の行（アプリ側は買った数量を二重に数えないための目印。2026-11-12）
+      free: isFreeMemo_(g(r, "memo"), g(r, "cost"))   // 無料（0 円）の景品（単価 0 ＋ メモに「無料」）。単価未入力の 0 と区別する（依頼㉘）
     });
   }
   return res;
@@ -939,9 +940,11 @@ function prizeStatsSheet() {
   return sh;
 }
 function unitCostMap() {                 // 景品実績の「仕入単価」「景品原価」は税込（売上が税込の現金なので原価も税込で揃える。2026-11-13）
-  var m = {}; readPrizeMaster().rows.forEach(function (r) { if (r.name && !(r.name in m)) m[r.name] = taxIn_(r.cost); });
+  // 単価未入力の景品は入れない（undefined → 景品実績の単価・原価は空欄のまま）。無料（0 円）の景品は 0 を入れる（原価 0 円と書く。依頼㉘）
+  var m = {}; readPrizeMaster().rows.forEach(function (r) { if (!r.name || (r.name in m)) return; if (num(r.cost) > 0) m[r.name] = taxIn_(r.cost); else if (r.free) m[r.name] = 0; });
   return m;
 }
+function hasUnit_(u) { return u !== undefined && u !== null && u !== ""; }   // 単価がある（0 円の無料も含む）
 function daysBetween(a, b) {               // "YYYY-MM-DD" 同士
   var da = dateOf(a), db = dateOf(b);
   if (!(da instanceof Date) || !(db instanceof Date)) return 1;
@@ -959,18 +962,18 @@ function prizeStatRows(rec, allWeekly, units) {
       var dC = ctrDiff_(x.counter, pv.counter);
       var plays = dC === "" ? "" : Math.max(0, dC);
       var pays = (x.pays === null || x.pays === undefined) ? "" : num(x.pays);
-      var unit = units[prize]; var cost = (pays !== "" && unit) ? pays * unit : "";
+      var unit = units[prize]; var cost = (pays !== "" && hasUnit_(unit)) ? pays * unit : "";
       var sales = plays !== "" ? plays * PLAY_PRICE : "";
       var ratio = (sales !== "" && sales > 0 && cost !== "") ? cost / sales : "";
       var nOf = (plays !== "" && pays !== "" && pays > 0) ? plays / pays : "";
-      out.push([wk, rec.store, rec.machine, x.k === "-" ? "本体" : x.k, prize, days, plays, pays, unit || "", cost, sales, ratio, nOf, rec.staff || ""]);
+      out.push([wk, rec.store, rec.machine, x.k === "-" ? "本体" : x.k, prize, days, plays, pays, hasUnit_(unit) ? unit : "", cost, sales, ratio, nOf, rec.staff || ""]);
     });
   } else if (rec.mtype === "box" || (rec.slots && rec.slots.length)) {
     var outs = {}; (rec.slots || []).forEach(function (x) { if (x.out && x.prize) outs[x.prize] = (outs[x.prize] || 0) + 1; });
     var inPlace = {}; (prev.slots || []).forEach(function (x) { var n = x.filled || x.prize; if (n) inPlace[n] = true; });
     Object.keys(inPlace).forEach(function (prize) {
       var pays = outs[prize] || 0, unit = units[prize];
-      out.push([wk, rec.store, rec.machine, "BOX", prize, days, "", pays, unit || "", unit ? pays * unit : "", "", "", "", rec.staff || ""]);
+      out.push([wk, rec.store, rec.machine, "BOX", prize, days, "", pays, hasUnit_(unit) ? unit : "", hasUnit_(unit) ? pays * unit : "", "", "", "", rec.staff || ""]);
     });
   }
   return out;
@@ -1274,6 +1277,9 @@ function maintenanceOnce_() {
   var pr = PropertiesService.getScriptProperties();
   if (!pr.getProperty("repairChainAt")) {           // 2026-10-13：景品名が空のまま保存された記録（10/9 下山門ミニSP など）の復元
     try { var m = repairChain(); pr.setProperty("repairChainAt", nowIso() + " " + String(m).slice(0, 200)); } catch (e) { Logger.log("repairChain: " + e); }
+  }
+  if (FREE_FIX.length && pr.getProperty("freeFixList") !== FREE_FIX.join("|")) {   // 2026-12-24（依頼㉘）：既存の 0 円の景品を「無料」に直す（菊地さんの確認後に FREE_FIX へ品名を入れる）
+    try { var mF = markFreePrizes_(); pr.setProperty("freeFixList", FREE_FIX.join("|")); pr.setProperty("freeFixAt", nowIso() + " " + String(mF).slice(0, 400)); } catch (e) { Logger.log("markFreePrizes: " + e); pr.setProperty("freeFixErr", nowIso() + " " + String(e).slice(0, 300)); }
   }
   if (!pr.getProperty("stockRebaseAt")) {           // 2026-10-15：在庫の定義を「倉庫＋機械の中」に変更 → 保存済みの棚卸の差を取り直す
     try { var m3 = rebaseStockCounts_(); pr.setProperty("stockRebaseAt", nowIso() + " " + String(m3).slice(0, 200)); } catch (e) { Logger.log("rebaseStockCounts: " + e); }
@@ -2213,7 +2219,7 @@ function sourcingBoot(me, force) {
 function prizeStatsCompact_(docs) {
   var table = stockTable_(docs);
   var master = readPrizeMaster().rows, mk = {};
-  master.forEach(function (r) { var k = normKey_(r.name); var m = mk[k] = mk[k] || { vendor: "", memo: "", unit: 0 }; if (!m.vendor) m.vendor = r.vendor || ""; if (/数量按分/.test(r.memo || "")) m.memo = "数量按分"; if (!m.unit && num(r.cost) > 0) m.unit = taxIn_(r.cost); });
+  master.forEach(function (r) { var k = normKey_(r.name); var m = mk[k] = mk[k] || { vendor: "", memo: "", unit: 0, free: false }; if (!m.vendor) m.vendor = r.vendor || ""; if (/数量按分/.test(r.memo || "")) m.memo = "数量按分"; if (!m.unit && num(r.cost) > 0) m.unit = taxIn_(r.cost); if (r.free) m.free = true; });
   var ak = {}; (docs.prizes || []).forEach(function (d) { var k = normKey_(d.name); if (!ak[k]) ak[k] = d; });
   // まとめ先（alias）：記録の景品名 → まとめ先の名前（在庫と同じ名前に寄せる）
   var opt = {}; (docs.settings || []).forEach(function (d) { if (d.id === "prizeOpt" && d.opts) Object.keys(d.opts).forEach(function (n) { opt[normKey_(n)] = d.opts[n]; }); });
@@ -2233,7 +2239,7 @@ function prizeStatsCompact_(docs) {
     var m = mk[k] || {}, a = ak[k] || null;
     var unit = m.unit || (a && num(a.cost) > 0 ? taxIn_(a.cost) : 0);
     var stock = (t.qty || t.adj || t.pays) ? Math.max(0, t.left) : null;
-    out.push({ name: t.name, unit: unit, stock: stock, qty: t.qty, est: !!(m.memo === "数量按分" || (a && /数量按分/.test(a.memo || ""))),
+    out.push({ name: t.name, unit: unit, stock: stock, qty: t.qty, est: !!(m.memo === "数量按分" || (a && /数量按分/.test(a.memo || ""))), free: !unit && !!(m.free || (a && isFreePrize_(a))),   // free＝無料（0 円）。仕入れアプリの原価率は 0 で計算（依頼㉘）
                vendor: m.vendor || (a && a.vendor) || "", kind: t.kind || (a && (a.use === "both" ? "両方" : a.use)) || "", ev: ev[k] || [] });
   });
   Object.keys(ev).forEach(function (k) { if (seen[k]) return; out.push({ name: evName[k] || k, unit: (mk[k] || {}).unit || 0, stock: null, qty: 0, est: false, vendor: (mk[k] || {}).vendor || "", kind: "", ev: ev[k] }); });   // 記録にはあるが在庫表に無い景品（ほぼ無い）
@@ -2340,7 +2346,7 @@ function bulkRows_() {
   for (var i = 1; i < v.length; i++) {
     var r = v[i]; var name = clean(r[C.name]); if (!name) continue;
     var memo = clean(r[C.memo]), cost = num(r[C.cost]), q = num(r[C.qty]);
-    var inLot = memo.indexOf(BULK_MARK) >= 0 || (clean(r[C.vendor]) === BULK_VENDOR && !(cost > 0));
+    var inLot = memo.indexOf(BULK_MARK) >= 0 || (clean(r[C.vendor]) === BULK_VENDOR && !(cost > 0) && !isFreeMemo_(memo, cost));   // 無料（0円）の行は「単価が分からない」ではないので按分しない（依頼㉘）
     if (!inLot) continue;
     rows.push({ i: i + 1, name: name, q: q, cost: cost, memo: memo, w: /カリーノ/.test(clean(r[C.kind])) ? BULK_WEIGHT_BIG : 1,
                 auto: memo.indexOf("数量按分") >= 0 });
@@ -2485,11 +2491,57 @@ var METRICS_SHEET = "必要指標";
    景品マスタに手で入れた行は 10 分ごとの normalizeMasterTax_ が同じ規則で換算し、メモに「税込 ¥X で入力 → 税抜 ¥Y に換算」と残す（メモに「税抜」と書いてある行は触らない） */
 var TAX_EX_VENDOR_RE = /インフィニティ|エスプラン/;
 var TAX_MARK = "税抜に換算";
+/* 無料（0 円）で仕入れた景品（2026-12-24 依頼㉘ 菊地さん「無料で仕入れた在庫もあるので 0 円で在庫登録できるように」）。
+   アプリ登録の記録は free:true、景品マスタの行は D 列 0 ＋ メモに「無料」。「単価 0 ＝ 無料」と「単価 0 ＝ 単価が分からない（未入力）」をここで区別する。
+   無料の景品：単価 0 のまま保存（税込換算もしない）、在庫は数える、巡回の原価・景品実績・在庫会計の残高は 0 円。単価未入力を埋める処理（数量按分 allocateBulkCost など）の対象にしない */
+var FREE_MARK = "無料（0円）";
+function isFreePrize_(p) { return !!p && (p.free === true || (!(num(p.cost) > 0) && /無料/.test(String(p.memo || "")))); }
+function isFreeMemo_(memo, cost) { return !(num(cost) > 0) && /無料/.test(String(memo || "")); }   // 景品マスタの行：単価 0 でメモに「無料」
 function isTaxExVendor_(v) { return TAX_EX_VENDOR_RE.test(String(v || "")); }
+/* すでに 0 円（単価不明の扱い）で入っている景品を「無料」に直す（依頼㉘）。菊地さんが「それは無料」と答えた品名を FREE_FIX に入れて push すると、
+   maintenanceOnce_ が一度だけ実行する（ScriptProperties freeFixList＝実行した品名の一覧、freeFixAt＝結果）。一覧を増やせばその分だけまた動く。
+   景品マスタ：同名の行の D 列を 0、メモに「無料（0円）」。_app_db の prizes：free:true・cost 0・costIn 0・メモ。景品実績も作り直す。再実行しても同じ */
+var FREE_FIX = [];   // 例：["まっくろモンスター", "ちいかわツリー"]
+function markFreePrizes_() {
+  if (!FREE_FIX.length) return "対象なし";
+  var ps = ss().getSheetByName("景品マスタ"); if (!ps) return "景品マスタなし";
+  var m = headerMap_(ps), cN = hcol_(m, "品名"), cD = hcol_(m, "仕入単価（税抜）"), cM = hcol_(m, "メモ");
+  var keys = {}; FREE_FIX.forEach(function (n) { keys[normKey_(n)] = 1; });
+  var done = [], last = ps.getLastRow();
+  if (last >= 2) {
+    var v = ps.getRange(2, 1, last - 1, ps.getLastColumn()).getValues();
+    v.forEach(function (r, i) {
+      var name = clean(r[cN - 1]); if (!name || !keys[normKey_(name)]) return;
+      var memo = cM ? String(r[cM - 1] || "") : "", cost = num(r[cD - 1]);
+      if (!(cost > 0) && /無料/.test(memo)) return;                                   // もう無料
+      ps.getRange(i + 2, cD).setValue(0);
+      if (cM && !/無料/.test(memo)) ps.getRange(i + 2, cM).setValue((memo ? memo + " ／ " : "") + FREE_MARK + (cost > 0 ? "（単価 " + cost + " → 0 に修正）" : ""));
+      done.push(name + "（景品マスタ " + (i + 2) + " 行目）");
+    });
+  }
+  var sh = dbSheet(), dv = sh.getDataRange().getValues();
+  dv.forEach(function (r, i) {
+    if (String(r[0]) !== "prizes") return;
+    var rec; try { rec = JSON.parse(r[5]); } catch (e) { return; }
+    if (!keys[normKey_(rec.name)] || rec.free === true) return;
+    rec.free = true; rec.cost = 0; rec.costIn = 0; rec.freeFixedAt = nowIso();
+    var mm = clean(rec.memo || ""); if (!/無料/.test(mm)) rec.memo = (mm ? mm + " ／ " : "") + FREE_MARK;
+    sh.getRange(i + 1, 4).setValue(nowIso()); sh.getRange(i + 1, 6).setValue(JSON.stringify(rec));
+    done.push(rec.name + "（アプリの記録）");
+  });
+  if (done.length) { dropCache("sheet_master"); markMetricsDirty_(); try { rebuildStock(); } catch (e) { Logger.log("rebuildStock: " + e); } try { rebuildPrizeStats(); } catch (e) { Logger.log("rebuildPrizeStats: " + e); } }
+  var msg = done.length ? "無料（0円）に直した：" + done.join("、") : "変更なし（すでに無料）";
+  Logger.log(msg); return msg;
+}
 function taxIn_(c) { return Math.round(num(c) * (1 + TAX_RATE)); }                       // 税抜 → 税込（四捨五入）
 function exOfIn_(c) { return Math.round(num(c) / (1 + TAX_RATE) * 100) / 100; }        // 税込 → 税抜（小数 2 桁）
 function normalizePrizeTax_(rec) {
   var mode = (rec.tax === "in" || rec.tax === "ex") ? rec.tax : (isTaxExVendor_(rec.vendor) ? "ex" : "in");
+  if (rec.free === true || (!(num(rec.cost) > 0) && !(num(rec.costIn) > 0) && /無料/.test(String(rec.memo || "")))) {   // 無料（0 円）：単価 0 で保存。拒否も空扱いもしない（依頼㉘）
+    rec.free = true; rec.cost = 0; rec.costIn = 0; rec.tax = mode;
+    var memo = clean(rec.memo || ""); if (!/無料/.test(memo)) rec.memo = (memo ? memo + " ／ " : "") + FREE_MARK;   // 景品マスタのメモ列にも「無料（0円）」が入る（手入力行と同じ印）
+    return rec;
+  }
   if (mode === "in") { var inv = num(rec.costIn) > 0 ? num(rec.costIn) : num(rec.cost); rec.costIn = inv; rec.cost = exOfIn_(inv); }
   else { rec.cost = num(rec.cost); rec.costIn = taxIn_(rec.cost); }
   rec.tax = mode;
@@ -2521,7 +2573,7 @@ function normalizeMasterTax_(first) {
   vals.forEach(function (r, i) {
     var name = clean(r[cN - 1]); if (!name) return;
     var vendor = clean(r[cV - 1]), cost = num(r[cD - 1]), memo = cM ? String(r[cM - 1] || "") : "", id = cI ? clean(r[cI - 1]) : "";
-    if (!(cost > 0) || !vendor || isTaxExVendor_(vendor)) return;          // 卸・仕入先空欄・単価なし は触らない（税抜のまま）
+    if (!(cost > 0) || !vendor || isTaxExVendor_(vendor)) return;          // 卸・仕入先空欄・単価なし（単価未入力も 無料（0円）も） は触らない（税抜のまま）
     if (/税抜/.test(memo)) return;                                          // 「税抜」と書いてあれば税抜入力（換算済みの印もここに含む）
     if (id) {                                                               // アプリ登録の行：記録の税区分に合わせる（記録が税込入力なら D も換算）
       var d = byId[id]; if (!d) return;
@@ -3054,7 +3106,8 @@ function stockAcctMoves_(docs) {
       it.inMaster = true;
       if (normKey_(name) !== it.key && it.merged.indexOf(name) < 0) it.merged.push(name);
       if (!it.kind && cK >= 0) it.kind = clean(r[cK]);
-      it.lots.push({ date: date, qty: num(cQ >= 0 ? r[cQ] : 0), cost: num(cC >= 0 ? r[cC] : 0), vendor: cV >= 0 ? clean(r[cV]) : "", row: i + 2 });
+      it.lots.push({ date: date, qty: num(cQ >= 0 ? r[cQ] : 0), cost: num(cC >= 0 ? r[cC] : 0), vendor: cV >= 0 ? clean(r[cV]) : "", row: i + 2,
+                     free: isFreeMemo_(cM >= 0 ? r[cM] : "", cC >= 0 ? r[cC] : 0) });   // 無料（0 円）のロット（依頼㉘）
     });
   }
   // 景品マスタに行が無いアプリ登録（買った数量あり）
@@ -3064,7 +3117,7 @@ function stockAcctMoves_(docs) {
     if (base[normKey_(n)]) return;
     var it = item(n);
     if (!it.kind) it.kind = d.use === "both" ? "両方" : clean(d.use || "");
-    it.lots.push({ date: created[d.id] || "", qty: num(d.qty), cost: num(d.cost), vendor: clean(d.vendor || ""), row: 0, app: true });
+    it.lots.push({ date: created[d.id] || "", qty: num(d.qty), cost: num(d.cost), vendor: clean(d.vendor || ""), row: 0, app: true, free: isFreePrize_(d) });
   });
   // 払出（日付＝訪問日）：4人機の取られた数 ＋ BOX の出た枠 × 入れたときの個数（stockTable_ と同じ式）
   (docs.weekly || []).forEach(function (w) {
@@ -3095,11 +3148,12 @@ function stockAcctRow_(it, asOf) {
   var fifo = 0, rest = Math.max(0, left);
   for (var i = lots.length - 1; i >= 0 && rest > 0; i--) { var take = Math.min(rest, Math.max(0, lots[i].qty)); fifo += take * lots[i].cost; rest -= take; }
   fifo += rest * unit;   // 仕入より多く残っている分（棚卸でプラス）は最終仕入単価で
-  var memo = [];
+  var memo = [], freeLot = lots.some(function (l) { return l.free; });
   if (!it.inMaster) memo.push("景品マスタに行なし（アプリ登録）");
   if (it.merged.length) memo.push("まとめ：" + it.merged.join("、"));
   if (left < 0) memo.push("在庫がマイナス（払出が仕入を超えています。記録を確認）");
-  if (left > 0 && !unit) memo.push("単価が未設定（残高 0 で計算）");
+  if (left > 0 && !unit) memo.push(freeLot ? "無料（0円）で仕入れた景品（単価 0・残高 0。在庫数は数えています）" : "単価が未設定（残高 0 で計算）");   // 無料と単価未入力を分けて書く（依頼㉘）
+  else if (freeLot) memo.push("無料（0円）の仕入あり（最終仕入原価法：単価のある最後の仕入の単価で評価。先入先出法の残高は無料分を 0 円で計算）");
   if (lots.some(function (l) { return !l.date; })) memo.push("仕入日なしの行あり（最初からある在庫として全期間で数えます）");
   if (lots.some(function (l) { return l.cost > 0 && l.cost !== unit; })) memo.push("単価の違う仕入あり（最終仕入 " + unit + "）");
   var exBal = Math.max(0, left) * unit;

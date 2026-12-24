@@ -1209,6 +1209,7 @@ body{font-variant-numeric:tabular-nums}
             <span class="lbl">仕入単価（円）<span class="req">*</span></span>
             <input class="txt" id="pzCost" type="number" inputmode="numeric" min="0" placeholder="330">
             <div class="chips" id="pzTaxRow" style="margin-top:6px"></div>
+            <div class="chips" style="margin-top:6px"><button type="button" class="chip mini" id="pzFree" aria-pressed="false">🎁 無料（0円）</button></div>
           </div>
           <div class="field">
             <span class="lbl">買った数量</span>
@@ -1590,6 +1591,13 @@ function unitIn(p){                                                  // 景品 1
   if (p.tax==="in" || p.tax==="ex" || p._sheet) return taxIn(c);
   return TAX_EX_VENDOR_RE.test(p.vendor||"") ? taxIn(c) : Math.round(c);
 }
+/* 無料（0 円）で仕入れた景品（2026-12-24 依頼㉘ 菊地さん「無料で仕入れた在庫もあるので 0 円で在庫登録できるように」）：
+   アプリ登録は free:true、景品マスタの手入力行は 単価 0 ＋ メモに「無料」。「単価 0 ＝ 無料」と「単価 0 ＝ 単価が分からない（未入力）」を区別する。
+   無料の景品は 原価 0 円・原価率 0％ で計算し（0 除算しない）、在庫は数える。単価未入力（free でも無料でもない 0）は従来どおり「単価未登録」 */
+const FREE_MARK = "無料（0円）";
+const isFreePrize = p => !!p && (p.free===true || (!(num(p.cost)>0) && /無料/.test(String(p.memo||""))));
+function freeNameSet(){ const s=new Set(); allPrizes().forEach(p=>{ if (isFreePrize(p)) s.add(p.name); }); return s; }
+const isFreeName = name => { const n=clean(name); if (!n) return false; const p=allPrizes().find(x=>x.name===n); return !!p && isFreePrize(p); };
 const PLACE_RATE = 0.30;     // 場所代率（標準。ファミマ）
 const PLACE_RATE_BY_BIZ = { "セブン":0.25 };   // 業態ごとの場所代率（2026-11-24 菊地さん「セブンイレブンは 30% じゃなく 25%」）
 const placeRateOf = store => { const s=STORES.find(x=>x.n===store); return (s && PLACE_RATE_BY_BIZ[s.biz]) || PLACE_RATE; };
@@ -1784,7 +1792,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-12-21b";
+const APP_BUILD = "2026-12-24a";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -4456,7 +4464,10 @@ const PZ_RATES = [15,20,25,30,35,40,45,50,55,60,70,80,90,100];   // 狙う原価
 const PZ_VENDORS_BASE = ["株式会社エスプラン"];    // よく使う仕入先。登録した仕入先は自動で候補に増える
 let pzCostRate = 30;
 let pzTax = "in", pzTaxTouched = false;   // 入力する単価が 税込（in）か 税抜（ex）か。仕入先で初期値が決まり、手で切り替えたら登録まで固定
-const pzCostIn = () => { const v=num($("#pzCost").value); return pzTax==="in" ? v : taxIn(v); };   // 入力値を税込に
+let pzFree = false;                        // 🎁 無料（0 円）で登録するか（依頼㉘）。登録したら戻す
+const pzCostIn = () => { if (pzFree) return 0; const v=num($("#pzCost").value); return pzTax==="in" ? v : taxIn(v); };   // 入力値を税込に（無料は 0）
+const pzCostTyped = () => clean($("#pzCost").value);                                                     // 入力欄の文字そのもの（"0" と 空欄 を区別する）
+const withFreeMark = memo => /無料/.test(memo||"") ? memo : ((memo ? memo+" ／ " : "") + FREE_MARK);     // メモに「無料（0円）」の印（景品マスタのメモ列にも入る）
 const vendorName = v => v==="エスプラン" ? "株式会社エスプラン" : v;    // 旧表記はシートと同じ正式名に寄せる
 function pzVendors(){
   const used = allPrizes().map(p=>vendorName(p.vendor)).filter(Boolean);
@@ -4484,13 +4495,24 @@ function renderPrizeForm(){
   const vendor = sel.value==="__other" ? clean($("#pzVendorOther").value) : sel.value;
   if (!pzTaxTouched) pzTax = TAX_EX_VENDOR_RE.test(vendor) ? "ex" : "in";   // 卸は税抜、個店は税込
   chipRow($("#pzTaxRow"), ["税込","税抜"], pzTax==="in"?"税込":"税抜", v=>{ pzTax = v==="税込"?"in":"ex"; pzTaxTouched=true; renderPrizeForm(); updatePzGauge(); }, "mini");
+  { const fb=$("#pzFree");                                                 // 🎁 無料（0円）：押すと単価 0 で固定（もう一度押すと戻る）
+    if (fb){ fb.setAttribute("aria-pressed", String(pzFree));
+      fb.onclick = () => { pzFree = !pzFree; if (pzFree) $("#pzCost").value = "0"; else if (pzCostTyped()==="0") $("#pzCost").value = ""; renderPrizeForm(); updatePzGauge(); }; }
+    $("#pzCost").disabled = pzFree; $("#pzTaxRow").hidden = pzFree; }
   { const v=num($("#pzCost").value), h=$("#pzTaxHint");
-    h.innerHTML = v>0 ? (pzTax==="in" ? `税込 <b>${yen(v)}円</b> で登録（税抜 ${yen(taxEx(v))}円）。アプリの表示は税込です。` : `税抜 ${yen(v)}円 → アプリの表示は <b>税込 ${yen(taxIn(v))}円</b>。`)
-      : `個店（ブックオフ・ドンキなど）はレシートの<b>税込</b>、インフィニティ・エスプランは発注書の<b>税抜</b>。仕入先で自動で切り替わります（違えば上で選ぶ）。`; }
-  $("#savePrize").disabled = !(clean($("#pzName").value) && vendor && num($("#pzCost").value)>0 && pzCostRate>0);
+    h.innerHTML = pzFree ? `🎁 <b>無料（0円）</b>で登録します。原価 0 円で計算し、在庫は数えます（景品マスタは 単価 0・メモ「${FREE_MARK}」）。<b>単価が分からないだけ</b>のときは無料にせず、調べて単価を入れてください。`
+      : v>0 ? (pzTax==="in" ? `税込 <b>${yen(v)}円</b> で登録（税抜 ${yen(taxEx(v))}円）。アプリの表示は税込です。` : `税抜 ${yen(v)}円 → アプリの表示は <b>税込 ${yen(taxIn(v))}円</b>。`)
+      : pzCostTyped()==="0" ? `単価 0 円 ＝ 無料で手に入れた景品なら、登録のときに確認が出ます（「🎁 無料（0円）」を押しても同じ）。`
+      : `個店（ブックオフ・ドンキなど）はレシートの<b>税込</b>、インフィニティ・エスプランは発注書の<b>税抜</b>。仕入先で自動で切り替わります（違えば上で選ぶ）。タダでもらった景品は「🎁 無料（0円）」。`; }
+  $("#savePrize").disabled = !(clean($("#pzName").value) && vendor && (pzFree || num($("#pzCost").value)>0 || pzCostTyped()==="0") && pzCostRate>0);
 }
 function updatePzGauge(){
   const {cost,n,exp} = pzDerived();
+  if (pzFree){                                                              // 無料：原価率は 0％（割り算しない）
+    const pill=$("#pzPill"); pill.className="pill ok"; pill.textContent = "🎁 無料 → 原価率 0％（何回に 1 回でも原価は 0 円）";
+    $("#pzNote").innerHTML = `無料で仕入れた景品は原価 0 円。獲得率はお客さんの反応で決めてOK（目安 1/10〜1/20）。巡回の原価・景品ラボの原価率も 0 で計算します。`;
+    return;
+  }
   const stt = costStatus(exp);
   const pill=$("#pzPill"); pill.className="pill "+(exp===null?"flat":stt);
   pill.textContent = n ? `獲得率 1／${n}（${n}回に1回）　${STATUS_WORD[stt]}` : "単価を入れると獲得率が出ます";
@@ -4503,7 +4525,13 @@ async function savePrize(){
   const {n} = pzDerived();
   const sel=$("#pzVendor");
   {
-    const name=clean($("#pzName").value), cost=pzCostIn(), qty=num($("#pzQty").value);
+    const name=clean($("#pzName").value), qty=num($("#pzQty").value);
+    // 単価 0 を入れて登録 → 「無料で登録しますか？」を 1 回だけ聞く（OK なら 🎁 無料 と同じ）。単価が分からないだけなら登録させない（単価未入力と無料を混ぜない。依頼㉘）
+    if (!pzFree && !(num($("#pzCost").value)>0)){
+      if (!confirm(`「${name}」の仕入単価が 0 円です。\n無料（タダ）で手に入れた景品として登録しますか？\n\n・OK ＝ 無料で登録（原価 0 円・在庫は数える）\n・キャンセル ＝ 単価を入れ直す（単価が分からないだけのときはこちら）`)) return;
+      pzFree = true;
+    }
+    const cost=pzCostIn();
     const ask=[];
     if (cost > 5500) ask.push(`仕入単価 ${yen(cost)}円（税込）は高すぎませんか？（1 個あたり）`);
     if (cost > 0 && cost < 11) ask.push(`仕入単価 ${yen(cost)}円（税込）は安すぎませんか？`);
@@ -4515,17 +4543,18 @@ async function savePrize(){
   const rec = {
     name:clean($("#pzName").value),
     vendor: sel.value==="__other" ? clean($("#pzVendorOther").value) : sel.value,
-    cost: pzTax==="in" ? taxEx(num($("#pzCost").value)) : num($("#pzCost").value),   // 保存は税抜（景品マスタ D 列と同じ基準）
+    cost: pzFree ? 0 : pzTax==="in" ? taxEx(num($("#pzCost").value)) : num($("#pzCost").value),   // 保存は税抜（景品マスタ D 列と同じ基準）。無料は 0
     costIn: pzCostIn(), tax: pzTax,                                                      // 税込の額と、どちらで入力したか
     qty:num($("#pzQty").value), use:$("#pzUse").value,
-    costRate:pzCostRate, rateN:n||0, retail:0, proof:"", memo:clean($("#pzMemo").value), staff:me(),
+    costRate:pzCostRate, rateN:n||0, retail:0, proof:"", memo: pzFree ? withFreeMark(clean($("#pzMemo").value)) : clean($("#pzMemo").value), staff:me(),
     buyDate:$("#pzBuyDate").value||todayStr(), deliveryDate:$("#pzDelivDate").value||"", store:$("#pzStore").value||"", buyer:clean($("#pzBuyer").value)||me(),
     boxSet: Math.max(1, Math.round(num($("#pzBoxSet").value)||1))                       // BOX 1 枠に入れる個数（3 個セットなど）
   };
+  if (pzFree) rec.free = true;                                                           // 無料（0 円）の印。単価未入力の 0 と区別する（依頼㉘）
   $("#savePrize").disabled=true;
   if (await Store.add("prizes", rec)){
-    toast(`${rec.name} を登録！`);
-    ["#pzName","#pzMemo","#pzQty","#pzVendorOther","#pzCost"].forEach(s=>$(s).value=""); $("#pzBoxSet").value="1"; pzTaxTouched=false;
+    toast(pzFree ? `${rec.name} を 無料（0円）で登録！` : `${rec.name} を登録！`);
+    ["#pzName","#pzMemo","#pzQty","#pzVendorOther","#pzCost"].forEach(s=>$(s).value=""); $("#pzBoxSet").value="1"; pzTaxTouched=false; pzFree=false;
     if (rec.vendor && sel.value==="__other"){ renderPrizeForm(); sel.value=rec.vendor; }
   }
   renderPrizeForm(); updatePzGauge(); render();
@@ -4669,7 +4698,7 @@ function renderPrizeList(){
       <span class="sw"></span>
       <div class="bd">
         <div class="t1">${esc(r.name)}</div>
-        <div class="t2">${r.use?`<span class="tag" style="margin-right:6px">${esc(r.use)}</span>`:""}${num(r.cost)>0?`仕入 ${yen(unitIn(r))}円（税込）`:"仕入単価 未入力"}${r.vendor?"　"+esc(r.vendor):""}</div>
+        <div class="t2">${r.use?`<span class="tag" style="margin-right:6px">${esc(r.use)}</span>`:""}${num(r.cost)>0?`仕入 ${yen(unitIn(r))}円（税込）`:isFreePrize(r)?`🎁 無料（0円）`:"仕入単価 未入力"}${r.vendor?"　"+esc(r.vendor):""}</div>
         <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           ${r.stock!==null&&r.stock!==undefined&&r.stock!==""?`<span class="pill ${num(r.stock)>0?"flat":"bad"}">残り ${num(r.stock)}${num(r.qty)>0?`／${num(r.qty)}個`:"個"}</span>`:""}
           ${r.memo?`<span class="tag">${esc(r.memo).slice(0,40)}</span>`:""}
@@ -4685,16 +4714,17 @@ function renderPrizeList(){
     (r.slots||[]).forEach(x=>{ if (x.out && x.prize) used[x.prize]=(used[x.prize]||0)+1; });
   });
   el.innerHTML = rows.map(r=>{
-    const exp = num(r.cost)>0 && r.rateN>0 ? unitIn(r)/r.rateN/PLAY_PRICE : null;
+    const free = isFreePrize(r);
+    const exp = free ? 0 : num(r.cost)>0 && r.rateN>0 ? unitIn(r)/r.rateN/PLAY_PRICE : null;
     const stt = costStatus(exp);
-    const rate = r.costRate ? `${r.costRate}％` : (exp!==null ? pct(exp,0) : "—");
+    const rate = free ? "0％（無料）" : r.costRate ? `${r.costRate}％` : (exp!==null ? pct(exp,0) : "—");
     return `<div class="rowitem" style="--sc:var(--s3)">
       <span class="sw"></span>
       <div class="bd">
         <div class="t1">${esc(r.name)}</div>
-        <div class="t2">${r.use?`<span class="tag" style="margin-right:6px">${esc(r.use)}</span>`:""}仕入 ${yen(unitIn(r))}円（税込）${r.vendor?"　"+esc(r.vendor):""}${r.staff?"　"+esc(r.staff):""}</div>
+        <div class="t2">${r.use?`<span class="tag" style="margin-right:6px">${esc(r.use)}</span>`:""}${free?`🎁 無料（0円）`:`仕入 ${yen(unitIn(r))}円（税込）`}${r.vendor?"　"+esc(r.vendor):""}${r.staff?"　"+esc(r.staff):""}</div>
         <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-          <span class="pill ${exp===null?"flat":stt}">原価率 ${rate}${r.rateN?`＝1／${r.rateN}`:""}</span>
+          <span class="pill ${exp===null?"flat":stt}">原価率 ${rate}${r.rateN&&!free?`＝1／${r.rateN}`:""}</span>
           ${num(r.qty)>0?`<span class="pill ${Math.max(0,num(r.qty)-(refill[r.name]||0))>0?"flat":"bad"}">残り ${Math.max(0,num(r.qty)-(refill[r.name]||0))}／${num(r.qty)}個</span>`:""}
           ${used[r.name]?`<span class="tag">払出 ${used[r.name]}個</span>`:""}
           <span class="tag ${r.sentAt?"sent":"todo"}">${r.sentAt?"転記済":"未転記"}</span>${reAgg?reorderChip(r.name):""}
@@ -5342,13 +5372,15 @@ function renderCostCheck(){
   const el=$("#gqCosts"); if(!el) return;
   const latest={};
   (Store.data.weekly||[]).forEach(r=>{ const k=r.store+"|"+r.machine; if(!latest[k] || String(r.createdAt||"")>String(latest[k].createdAt||"")) latest[k]=r; });
+  const freeSet = freeNameSet();
   const rows=Object.values(latest).map(r=>{
     const sales=salesOfRec(r); if (!(sales>0)) return null;
     const ratio=num(r.cost)/sales; const unit=prizeCostUnit(r.prize); const cheap = unit!==null && unit>0 && unit<=CHEAP_UNIT;
     const floor = cheap ? 0.05 : 0.15;
-    const noUnit = num(r.cost)===0 && num(r.pays)>0;                 // 払出はあるのに原価0 → 景品マスタの単価が未登録
-    const cls = noUnit ? "nounit" : ratio>0.35 ? "high" : ratio<floor ? "toolow" : ratio<0.25 ? "low" : "ok";
-    const word = cls==="nounit" ? "単価未登録" : cls==="high" ? "高い" : cls==="toolow" ? (num(r.pays)===0 ? "取れてない" : "低すぎ注意") : cls==="low" ? (cheap?"安い景品ならOK":"やや低い") : "適正";
+    const free = num(r.cost)===0 && freeSet.has(clean(r.prize));      // 無料の景品 → 原価 0 は正しい（単価未登録ではない。依頼㉘）
+    const noUnit = num(r.cost)===0 && num(r.pays)>0 && !free;         // 払出はあるのに原価0 → 景品マスタの単価が未登録
+    const cls = noUnit ? "nounit" : free ? "ok" : ratio>0.35 ? "high" : ratio<floor ? "toolow" : ratio<0.25 ? "low" : "ok";
+    const word = cls==="nounit" ? "単価未登録" : free ? "無料（原価0）" : cls==="high" ? "高い" : cls==="toolow" ? (num(r.pays)===0 ? "取れてない" : "低すぎ注意") : cls==="low" ? (cheap?"安い景品ならOK":"やや低い") : "適正";
     return {r, ratio, cls, word};
   }).filter(Boolean).sort((a,b)=> ({toolow:0,high:1,low:2,nounit:3,ok:4}[a.cls]-{toolow:0,high:1,low:2,nounit:3,ok:4}[b.cls]) || b.ratio-a.ratio);
   const flagged = rows.filter(x=>x.cls==="toolow"||x.cls==="high").length;
@@ -5422,7 +5454,7 @@ function renderTeam(mon){ renderNews(mon); renderPatrol(); renderBosses(mon); re
    BOX（カリーノ）は売上を景品ごとに分けられないので払出数だけ数える。 */
 function prizeIntervals(){
   const all=(Store.data.weekly||[]).slice().sort((a,b)=>String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
-  const out=[];
+  const out=[], freeSet=freeNameSet();   // 無料（0 円）の景品名（依頼㉘）
   all.forEach((r,idx)=>{
     const prev = all.slice(0,idx).filter(o=>o.store===r.store && o.machine===r.machine && (o.rooms||o.slots)).pop();
     if (r.mtype!=="box" && (r.rooms||[]).length){
@@ -5434,17 +5466,17 @@ function prizeIntervals(){
         if (!prize) return;
         const dP = ctrDiff(x.counter, pv.counter), plays = dP===null ? null : Math.max(0, dP);
         const pays = (x.pays===null||x.pays===undefined) ? null : num(x.pays);
-        const unit = prizeCostUnit(prize);
-        out.push({prize, store:r.store, machine:r.machine, mtype:"4p", days, plays, pays, unit, date:r.week,
-                  sales: plays===null?null:plays*PLAY_PRICE, cost:(pays!==null&&unit)?pays*unit:null});
+        const unit = prizeCostUnit(prize), free = freeSet.has(prize);
+        out.push({prize, store:r.store, machine:r.machine, mtype:"4p", days, plays, pays, unit, free, date:r.week,
+                  sales: plays===null?null:plays*PLAY_PRICE, cost:(pays!==null&&(unit||free))?pays*unit:null});   // 無料の景品は原価 0 円（null＝単価不明 ではない）
       });
     } else if (r.mtype==="box" || (r.slots||[]).length){
       if (!prev) return;
       const days = Math.max(1, daysSince(prev.week) - daysSince(r.week));
       const out2={}; (r.slots||[]).forEach(x=>{ if(x.out&&x.prize) out2[x.prize]=(out2[x.prize]||0)+1; });
       const inPlace=new Set((prev.slots||[]).map(x=>x.filled||x.prize).filter(Boolean));
-      inPlace.forEach(prize=>{ const unit=prizeCostUnit(prize); const pays=out2[prize]||0;
-        out.push({prize, store:r.store, machine:r.machine, mtype:"box", days, plays:null, pays, unit, date:r.week, sales:null, cost:unit?pays*unit:null}); });
+      inPlace.forEach(prize=>{ const unit=prizeCostUnit(prize), free=freeSet.has(prize); const pays=out2[prize]||0;
+        out.push({prize, store:r.store, machine:r.machine, mtype:"box", days, plays:null, pays, unit, free, date:r.week, sales:null, cost:(unit||free)?pays*unit:null}); });
     }
   });
   return out;
@@ -5454,7 +5486,7 @@ function labAgg(){
   const iv=prizeIntervals();
   const byP={};
   iv.forEach(e=>{
-    const P=byP[e.prize]=byP[e.prize]||{prize:e.prize, unit:e.unit, days:0, plays:0, pays:0, playsKnown:false, zero:0, n:0, last:"", stores:{}};
+    const P=byP[e.prize]=byP[e.prize]||{prize:e.prize, unit:e.unit, free:!!e.free, days:0, plays:0, pays:0, playsKnown:false, zero:0, n:0, last:"", stores:{}};
     P.n++; P.days+=e.days; P.pays+=(e.pays||0); if (e.plays!==null){ P.plays+=e.plays; P.playsKnown=true; } if (e.pays===0) P.zero++; if (e.date>P.last) P.last=e.date;
     const S=P.stores[e.store]=P.stores[e.store]||{days:0,plays:0,pays:0,playsKnown:false,n:0};
     S.n++; S.days+=e.days; S.pays+=(e.pays||0); if (e.plays!==null){ S.plays+=e.plays; S.playsKnown=true; }
@@ -5465,7 +5497,7 @@ function labAgg(){
     P.pacePerWeek = P.days>0 ? P.pays/P.days*7 : 0;
     P.weeksLeft = (P.stock!==null && P.pacePerWeek>0) ? P.stock/P.pacePerWeek : null;
     P.sales = P.playsKnown ? P.plays*PLAY_PRICE : null;
-    P.cost = (P.unit ? P.pays*P.unit : null);
+    P.cost = (P.unit || P.free) ? P.pays*P.unit : null;                          // 無料の景品は原価 0 円（null＝単価未登録 と区別。依頼㉘）
     P.ratio = (P.sales && P.cost!==null && P.sales>0) ? P.cost/P.sales : null;
     P.nOf = (P.playsKnown && P.pays>0) ? P.plays/P.pays : null;                    // 1/N
     Object.values(P.stores).forEach(S=>{ S.salesPerDay = S.playsKnown && S.days>0 ? S.plays*PLAY_PRICE/S.days : null; S.paysPerDay = S.days>0 ? S.pays/S.days : 0; S.nOf = (S.playsKnown&&S.pays>0)?S.plays/S.pays:null; });
@@ -5566,8 +5598,9 @@ function renderLab(){
       const [lo,hi]=targetBand(P.unit); const u=P.unit||0;
       const recN = u>0 ? [u/(hi*PLAY_PRICE), u/(lo*PLAY_PRICE)] : null;      // 推奨 1/N（原価率 hi〜lo に収まる N）
       const ratio=P.ratio; let cls="", tag="", act="";
-      if (!u){ tag="単価未登録"; act="景品マスタに仕入単価を入れると判定できる。"; }
+      if (!u && !P.free){ tag="単価未登録"; act="景品マスタに仕入単価を入れると判定できる。"; }
       else if (P.zero>=2 && P.pays===0){ cls="bad"; tag="取れてない"; act=`${P.zero}回連続で払出ゼロ。苦情のもと。<b>設定をゆるめる</b>。`; }
+      else if (P.free){ cls="good"; tag="無料（原価0）"; act=`無料で仕入れた景品なので原価率は 0％。取れ具合（1/${P.nOf?Math.round(P.nOf):"—"}・${P.pays}こ）とお客さんの反応で設定を決める。`; }   // 0 で割らない（依頼㉘）
       else if (ratio!==null && ratio<lo*0.6){ cls="bad"; tag="低すぎ"; act=`原価率 ${pct(ratio,0)}。目安 ${pct(lo,0)}〜${pct(hi,0)}。<b>ゆるめて 1/${Math.round(recN[1])}〜1/${Math.round(recN[0])}</b> を狙う。`; }
       else if (ratio!==null && ratio>hi*1.3){ cls="warn"; tag="高い"; act=`原価率 ${pct(ratio,0)}。<b>1/${Math.round(recN[0])} くらいまで取りにくく</b>できる。`; }
       else if (ratio!==null && ratio<lo){ cls="warn"; tag="やや低い"; act=`原価率 ${pct(ratio,0)}。取れている（${P.pays}こ）なら様子見。苦情が出たら 1/${Math.round(recN[1])} へ。`; }
@@ -5575,7 +5608,7 @@ function renderLab(){
       return {P,cls,tag,act,recN,lo,hi, sort: cls==="bad"?0:cls==="warn"?1:cls===""?3:2};
     }).sort((a,b)=>a.sort-b.sort);
     html = rows.length ? rows.map(({P,cls,tag,act,recN,lo,hi})=>`<div class="gq-labi ${cls}"><div class="hd"><b>${esc(P.prize)}</b><span class="tag">${tag}</span></div>
-      <div class="kv"><span>単価（税込） <b>${P.unit?yen(P.unit)+"円":"—"}</b></span><span>実績 <b>${P.nOf?`1/${Math.round(P.nOf)}`:"—"}</b></span><span>原価率 <b>${P.ratio!==null?pct(P.ratio,0):"—"}</b></span>${recN?`<span>推奨 <b>1/${Math.round(recN[0])}〜1/${Math.round(recN[1])}</b>（${pct(lo,0)}〜${pct(hi,0)}）</span>`:""}<span>${P.plays}プレイ・${P.pays}こ</span></div>
+      <div class="kv"><span>単価（税込） <b>${P.unit?yen(P.unit)+"円":P.free?"無料":"—"}</b></span><span>実績 <b>${P.nOf?`1/${Math.round(P.nOf)}`:"—"}</b></span><span>原価率 <b>${P.ratio!==null?pct(P.ratio,0):"—"}</b></span>${recN?`<span>推奨 <b>1/${Math.round(recN[0])}〜1/${Math.round(recN[1])}</b>（${pct(lo,0)}〜${pct(hi,0)}）</span>`:""}<span>${P.plays}プレイ・${P.pays}こ</span></div>
       <div class="act">${act}</div></div>`).join("")
       : `<div class="gq-qnote">4人機で カウンターと残り数を入れた訪問が2回以上あると、景品ごとの獲得率と原価率が出ます。</div>`;
     const bad=rows.filter(r=>r.cls==="bad").length;
@@ -5853,7 +5886,7 @@ function drawDayLog(day, daily){
     `<div class="gq-sum">この日の EXP <b>${expFmt(exp)}</b>（売上100円＝+1／景品登録1件＝+100／拠点とうちゃく＝+100／経費100円＝−1）　${daily?(hit?`／ 日間目標 <b>たっせい ★</b>`:`／ 日間目標 ${w.length}／${daily}`):""}</div>` +
     bonus.map(h=>`<div class="gq-sum">${h.icon} <b>${h.name}</b> に とうちゃく！　ボーナス <b>+${MILESTONE_EXP} EXP</b></div>`).join("") +
     grp("巡回", w, gained, w.map(r=>`${esc(r.store)}／${esc(r.machine)}　売上${yen(num(r.sales)||num(r.plays)*PLAY_PRICE)}円 → ${expFmt(expOf(r))} EXP${r.pays?`　出${r.pays}`:""}`), "まだ 巡回報告が ありません", "マシーン") +
-    grp("景品", p, prizeExp, p.map(r=>`${esc(r.name)}　${yen(unitIn(r))}円${r.qty?`×${r.qty}`:""} → +${EXP_PER_PRIZE} EXP`), "景品登録は ありません") +
+    grp("景品", p, prizeExp, p.map(r=>`${esc(r.name)}　${isFreePrize(r)?"無料":yen(unitIn(r))+"円"}${r.qty?`×${r.qty}`:""} → +${EXP_PER_PRIZE} EXP`), "景品登録は ありません") +
     grp("経費", x, -spent, x.map(r=>`${esc(r.kind)}　${yen(r.net)}円${r.payee?`（${esc(r.payee)}）`:""} → ${expFmt(-expCostOf(r))} EXP`), "経費登録は ありません");
 }
 /* ===== ジムランク：店舗ごと。今月の売上でランクが決まる（5万・10万・15万・20万・25万・30万=MAX。月が変わるとリセット）。
