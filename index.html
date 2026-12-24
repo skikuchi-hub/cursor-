@@ -1797,7 +1797,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-12-24b";
+const APP_BUILD = "2026-12-24c";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -4565,7 +4565,7 @@ async function savePrize(){
   renderPrizeForm(); updatePzGauge(); render();
 }
 /* ===================== 在庫整理（棚卸）：倉庫＋機械の中の全部を数えて「数えた数」を入れる → 保存で在庫を合わせる ===================== */
-const STK = { v:{}, f:"", q:"" };          // v＝入力中の数（景品名→文字）、f＝機械タイプの絞り込み、q＝検索
+const STK = { v:{}, f:"", q:"", ime:false, t:0 };   // v＝入力中の数（景品名→文字）、f＝機械タイプの絞り込み、q＝検索、ime＝日本語入力の変換中、t＝絞り込みのタイマー
 /* 景品ごとの在庫の内訳（スプシ「在庫整理」タブと同じ列・同じ式） */
 function stockBreakdown(name){
   name = prizeAlias(name);
@@ -4623,22 +4623,35 @@ function stockRows(){
   rows.sort((a,b)=> (a.kind||"").localeCompare(b.kind||"") || a.name.localeCompare(b.name,"ja"));
   return rows;
 }
+/* 検索語の比べ方（依頼㉚）：normName（NFKC・小文字・記号抜き）に加えて ひらがな→カタカナ をそろえる。「かい」で「カイジュウ…」も当たる */
+const stkNorm = s => normName(s).replace(/[\u3041-\u3096]/g, c=>String.fromCharCode(c.charCodeAt(0)+0x60));
 function renderStock(){
   const el=$("#stkList"); if (!el) return;
-  if (el.contains(document.activeElement)) return;                 // 入力中は作り直さない（同期で手が止まらないように）
+  /* 数えた数・BOX 1枠・まとめ先 を入力中は一覧を作り直さない（同期で手が止まらないように）。検索窓（#stkQ）は作り直さないので例外（依頼㉚） */
+  { const ae=document.activeElement; if (ae && ae.id!=="stkQ" && el.contains(ae) && ae.matches("input,select,textarea")) return; }
   const rows = stockRows();
-  const shown = rows.filter(r=> (!STK.f || r.kind===STK.f || r.kind==="両方") && (!STK.q || r.name.toLowerCase().includes(STK.q.toLowerCase())));
+  const nq = stkNorm(STK.q);
+  const shown = rows.filter(r=> (!STK.f || r.kind===STK.f || r.kind==="両方") && (!nq || stkNorm(r.name).includes(nq)));
   const typed = Object.keys(STK.v).filter(k=>STK.v[k]!=="").length;
   const ct=$("#stkCt"); if (ct) ct.textContent = typed ? `${typed}件 入力中` : `${rows.length}景品`;
   const dif = r => { const v=STK.v[r.name]; if (v===undefined||v==="") return ""; const d = num(v) - (r.calc===null?0:r.calc); return d===0 ? `<span class="stk-dif ok">計算どおり</span>` : `<span class="stk-dif ${d<0?"minus":"plus"}">差 ${d>0?"+":""}${d}（${d<0?"計算より少ない":"計算より多い"}）</span>`; };
   const reAgg = reorderOn(); if (reAgg) SRC.agg = null;   // 在庫が少ない景品に「🔁 おかわり」（依頼⑫。依頼⑯から仕入れアプリへのリンク）
-  el.innerHTML = `
+  /* 依頼㉚：上の段（説明・チップ・検索窓）は最初の 1 回だけ作り、あとは一覧と下の段だけ描き直す。
+     検索窓を作り直すと iPhone の日本語入力で 1 文字目のあと変換中の字が消えて 2 文字目が打てなかった */
+  if (!el.querySelector(".stk-top")){
+    el.innerHTML = `
     <div class="stk-top">
       <p class="hint" style="margin:0">スプレッドシートの「在庫整理」タブと同じ内容です。<b>倉庫の分と機械の中に入っている分を合わせた全部</b>を数えて「数えた数」に入れ、下の保存を押してください。計算上の在庫 ＝ 買った数 − 累計払出数 ± 調整 です。計算と違っても、数えた数が正になります。3 個セットは個数で数えます。</p>
       <div class="chips">${["","4人機用","カリーノ用"].map(k=>`<button type="button" class="chip mini" data-stkf="${k}" aria-pressed="${STK.f===k}">${k||"すべて"}</button>`).join("")}</div>
-      <input class="txt" id="stkQ" placeholder="景品名で絞り込み" value="${esc(STK.q)}">
+      <input class="txt" id="stkQ" type="text" autocomplete="off" enterkeyhint="search" placeholder="景品名で絞り込み" aria-label="景品名で絞り込み" value="${esc(STK.q)}">
     </div>
-    <div class="stk-rows">${shown.map(r=>`
+    <div class="stk-rows"></div>
+    <div class="stk-foot"></div>`;
+  } else {
+    el.querySelectorAll("[data-stkf]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.stkf===STK.f)));
+    const q=el.querySelector("#stkQ"); if (q && q.value!==STK.q && document.activeElement!==q) q.value=STK.q;
+  }
+  el.querySelector(".stk-rows").innerHTML = `${shown.map(r=>`
       <div class="stk" data-stk="${esc(r.name)}">
         <div class="stk-nm">${esc(r.name)}<small>${esc(r.kind||"機械タイプ未設定")}${r.set>1?`　・BOX 1枠 ${r.set} こ`:""}</small>${r.merged.length?`<small class="stk-merged">まとめ：${r.merged.map(m=>`${esc(m)}（買った ${stockBreakdownRaw(m).qty}）${ME&&ME.role==="admin"?` <button type="button" class="chip mini stk-split" data-split="${esc(m)}">分ける</button>`:""}`).join("　")}</small>`:""}</div>
         <div class="stk-bd">買った <b>${r.bd.qty}</b>　払出 <b>${r.bd.pays}</b>${r.bd.adj?`　調整 <b>${r.bd.adj>0?"+":""}${r.bd.adj}</b>`:""}　うち機械の中（目安） <b>${r.bd.inMach}</b></div>
@@ -4646,11 +4659,13 @@ function renderStock(){
         <input class="numin stk-in" type="text" inputmode="numeric" maxlength="4" placeholder="数えた数" aria-label="${esc(r.name)} の数えた数" value="${esc(STK.v[r.name]||"")}">
         ${dif(r)}
         <div class="stk-opt">${ME&&ME.role==="admin"&&!r.merged.length?`<button type="button" class="chip mini stk-alias-btn">同じ景品にまとめる…</button>`:""}${r.mine?`<label>機械タイプ <select class="stk-use" aria-label="${esc(r.name)} の機械タイプ">${["カリーノ用","4人機用"].map(u=>`<option value="${u}" ${r.rawUse===u?"selected":""}>${u}</option>`).join("")}</select></label>`:""}<label>BOX 1枠 <input class="stk-set" type="text" inputmode="numeric" maxlength="2" value="${r.set}" aria-label="${esc(r.name)} の BOX 1枠の個数"> こ</label><label><input class="stk-both" type="checkbox" ${r.kind==="両方"?"checked":""}> 両方の機械で使う</label></div>
-      </div>`).join("") || `<p class="hint" style="padding:10px 12px">該当する景品がありません</p>`}</div>
-    <div class="stk-foot"><button type="button" class="save" id="stkSave" ${typed?"":"disabled"}>数えた分を保存（${typed} 件）</button>
+      </div>`).join("") || `<p class="hint" style="padding:10px 12px">${nq?`「${esc(STK.q.trim())}」に当てはまる景品がありません`:"該当する景品がありません"}</p>`}`;
+  el.querySelector(".stk-foot").innerHTML = `<button type="button" class="save" id="stkSave" ${typed?"":"disabled"}>数えた分を保存（${typed} 件）</button>
       ${typed?`<button type="button" class="chip mini" id="stkClear">入力を消す</button>`:""}
-      ${ME&&ME.role==="admin"?`<button type="button" class="chip" id="stkApply" style="align-self:stretch;justify-content:center">📗 景品マスタ(いじる用) を 景品マスタ へ反映（管理者）</button><p class="hint" style="margin:0">いじる用で直した 機械タイプ・買った数量 を景品マスタに写し、いじる用から消した行は景品マスタからも消します。先に内容の一覧が出ます。</p>`:""}</div>`;
+      ${ME&&ME.role==="admin"?`<button type="button" class="chip" id="stkApply" style="align-self:stretch;justify-content:center">📗 景品マスタ(いじる用) を 景品マスタ へ反映（管理者）</button><p class="hint" style="margin:0">いじる用で直した 機械タイプ・買った数量 を景品マスタに写し、いじる用から消した行は景品マスタからも消します。先に内容の一覧が出ます。</p>`:""}`;
 }
+/* 検索窓（依頼㉚）：窓は作り直さず一覧だけ更新。日本語入力の変換中（compositionstart〜end）は待ち、確定してから 150ms 後に絞り込む（連打で重くならないように） */
+function stkSearch(v){ STK.q=String(v||""); clearTimeout(STK.t); STK.t=setTimeout(renderStock, 150); }
 async function saveStock(){
   const rows = stockRows();
   const items = rows.filter(r=>STK.v[r.name]!==undefined && STK.v[r.name]!=="").map(r=>{ const counted=Math.round(num(STK.v[r.name])); const computed = r.calc===null?0:r.calc; return {name:r.name, kind:r.kind, counted, computed, delta: counted-computed}; });
@@ -6203,7 +6218,12 @@ function wire(){
           const r=stockRows().find(x=>x.name===row.dataset.stk); const old=row.querySelector(".stk-dif"); if (old) old.remove();
           if (d!=="" && r){ const dv=num(d)-(r.calc===null?0:r.calc); const sp=document.createElement("span"); sp.className="stk-dif "+(dv===0?"ok":dv<0?"minus":"plus"); sp.textContent = dv===0?"計算どおり":`差 ${dv>0?"+":""}${dv}（${dv<0?"計算より少ない":"計算より多い"}）`; row.appendChild(sp); }
           const typed=Object.keys(STK.v).filter(k=>STK.v[k]!=="").length; const b=$("#stkSave"); if (b){ b.disabled=!typed; b.textContent=`数えた分を保存（${typed} 件）`; } const ct=$("#stkCt"); if (ct) ct.textContent = typed?`${typed}件 入力中`:ct.textContent; return; }
-        const q=e.target.closest("#stkQ"); if (q){ STK.q=q.value; clearTimeout(STK.t); STK.t=setTimeout(()=>{ q.blur(); renderStock(); const nq=$("#stkQ"); if (nq){ nq.focus(); nq.setSelectionRange(nq.value.length, nq.value.length); } }, 350); } });
+        const q=e.target.closest("#stkQ"); if (q){ if (e.isComposing || STK.ime) return; stkSearch(q.value); } });   // 変換中は compositionend で絞り込む
+      el.addEventListener("compositionstart", e=>{ if (e.target.id==="stkQ") STK.ime=true; });
+      el.addEventListener("compositionend", e=>{ if (e.target.id!=="stkQ") return; STK.ime=false; stkSearch(e.target.value); });
+      el.addEventListener("keydown", e=>{ if (e.target.id==="stkQ" && e.key==="Enter"){ e.preventDefault(); STK.ime=false; stkSearch(e.target.value); e.target.blur(); } });   // 確定／検索キーでキーボードを閉じる
+      el.addEventListener("pointerdown", e=>{ const c=e.target.closest("[data-stkf]"); if (c && document.activeElement && document.activeElement.id==="stkQ") e.preventDefault(); });   // チップを押しても検索窓のフォーカス（キーボード）を保つ
+      el.addEventListener("mousedown", e=>{ const c=e.target.closest("[data-stkf]"); if (c && document.activeElement && document.activeElement.id==="stkQ") e.preventDefault(); });
       el.addEventListener("change", async e=>{
         const row=e.target.closest(".stk"); if (!row) return; const name=row.dataset.stk;
         if (e.target.classList.contains("stk-set")){ const n=Math.max(1, Math.round(num(e.target.value)||1)); e.target.value=n; if (await setPrizeOpt(name,{boxSet:n})) toast(`${name}：BOX 1枠 ${n} こ`); renderStock(); return; }
