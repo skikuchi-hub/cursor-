@@ -21,9 +21,12 @@ var ID_HEADER = "アプリID";
 var COLS = ["weekly", "prizes", "expenses", "settings", "sourcing", "stock", "collect"];   // sourcing＝仕入れ候補の判断（見送り／保留／発注）、stock＝在庫整理（棚卸で数えた数）、collect＝集金（店舗ごとの売上確定）
 var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店", "筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];   // 2026-12-17：ファミマ 3 店を追加
+/* 店名の別名（過去他社データの表記 → 店舗マスタ・アプリの表記）。2026-12-24（依頼㉙）：12/17 追加の 3 店のうち 2 店は 過去他社データ の店名が少し違い、引継ぎ前の実績が拾えていなかった */
+var STORE_ALIASES = { "筑紫通比恵町店": "筑紫野通比恵町店", "博多南五丁目店": "博多区南五丁目店" };
+function canonStore_(name) { var n = clean(name); return STORE_ALIASES[n] || n; }
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-24b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-24c";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -716,7 +719,7 @@ function readPastStores() {
   hdr.forEach(function (h, i) { if (/^\d{4}-\d{2}$/.test(String(h).trim())) mcols.push(i); });
   res.months = mcols.map(function (i) { return String(hdr[i]).trim(); });
   for (var r = 4; r < v.length; r++) {
-    var row = v[r]; var name = clean(row[2]); var memo = clean(row[15]);
+    var row = v[r]; var name = canonStore_(row[2]); var memo = clean(row[15]);   // 店名は別名（STORE_ALIASES）を店舗マスタの表記にそろえる
     if (!name) continue;
     if (MY_STORES.indexOf(name) >= 0 || memo.indexOf("自社引継ぎ店") >= 0) {
       var vals = mcols.map(function (i) { var x = row[i]; return (x === "" || x === null) ? null : (isFinite(parseFloat(x)) ? parseFloat(x) : null); })
@@ -1202,6 +1205,52 @@ function fixIshiharaSales_(FIX, budgetMs) {
   markMetricsDirty_(); dropCache("photo_checks");
   return { done: true, msg: "直した " + n + " 件（済み " + skip + " 件）、指摘カードを消した " + kc + " 件" + (miss.length ? "／見つからない " + miss.join(",") : "") };
 }
+/* 2026-12-24（依頼㉙）菊地さん「追加した 3 店舗の過去のデータってなかったっけ？アプリに他の店舗同様、過去平均売上を入れてほしい」：
+   12/17 追加の 3 店（筑紫野通比恵町店・博多区南五丁目店・福岡港店）は 過去他社データ に 2026/4〜8 の実績がある（運営者は阿部さん＝今の 5 店と同じ引継ぎ元）のに、
+   店名の表記が違う 2 店（筑紫通比恵町店・博多南五丁目店）が拾えず、店舗マスタ F 列「引継ぎ前 月平均」も空・メモ「引継ぎ前の実績なし」のままだった。
+   別名は STORE_ALIASES（readPastStores）で吸収。この一度だけの処理で
+   (1) 過去他社データ P 列（備考）に「自社引継ぎ店（2026-12-17〜）」の印（表記が違う店は店舗マスタの名前も添える）、
+   (2) 店舗マスタ F 列に月平均（稼働月の平均。51,720／57,620／80,660）、G 列のメモを「引継ぎ前 2026/4〜8 の実績あり」に、
+   (3) 福岡港店のエリアを 福岡市博多区 → 福岡市中央区（実住所 中央区港3丁目。店舗マスタの誤記）、
+   (4) 店舗マスタ G5:G6 の「=メーカー提供実績…」（文字列が数式扱いで #ERROR!）を文字列に直す。
+   最後に stores のキャッシュを捨てる（次の bootstrap から 3 店の bench が届く）。何度走っても同じ結果 */
+var NEW_STORES_1217 = ["筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];
+var NEW_STORES_AREA_FIX = { "福岡港店": ["福岡市博多区", "福岡市中央区"] };
+function fixNewStoresBench1224_() {
+  var past = ss().getSheetByName("過去他社データ"), master = ss().getSheetByName("店舗マスタ");
+  if (!past || !master) throw new Error("過去他社データ／店舗マスタ のタブが見つかりません");
+  var pv = past.getDataRange().getValues(), hdr = pv[3] || [], mcols = [];
+  hdr.forEach(function (h, i) { if (/^\d{4}-\d{2}$/.test(String(h).trim())) mcols.push(i); });
+  var avg = {}, out = [], marked = 0;
+  for (var r = 4; r < pv.length; r++) {
+    var raw = clean(pv[r][2]), name = canonStore_(raw); if (!raw || NEW_STORES_1217.indexOf(name) < 0) continue;
+    var vals = mcols.map(function (i) { var x = pv[r][i]; return (x === "" || x === null) ? null : parseFloat(String(x).replace(/,/g, "")); }).filter(function (x) { return x !== null && isFinite(x); });
+    if (vals.length) avg[name] = Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length);
+    var memo = clean(pv[r][15]);
+    if (memo.indexOf("自社引継ぎ店") < 0) {
+      var add = "自社引継ぎ店（2026-12-17〜）" + (raw !== name ? "。店舗マスタ・アプリの表記は「" + name + "」" : "");
+      past.getRange(r + 1, 16).setValue(memo ? memo + "。" + add : add); marked++;
+    }
+    out.push(name + (raw !== name ? "（過去他社データでは " + raw + "）" : "") + " " + vals.join("/") + " 平均 " + (avg[name] || "-"));
+  }
+  var mv = master.getDataRange().getValues(), fixed = 0, errFixed = 0, areaFixed = 0, missing = [];
+  for (var m = 1; m < mv.length; m++) {
+    var sn = clean(mv[m][0]); if (!sn) continue;
+    var gCell = master.getRange(m + 1, 7), gf = gCell.getFormula();
+    if (gf && /^=[^A-Za-z0-9(+\-'"]/.test(gf) && /^#/.test(String(gCell.getValue()))) { gCell.setValue(gf.slice(1)); errFixed++; }   // (4) 文字列が数式扱いになっていたメモ
+    var af = NEW_STORES_AREA_FIX[sn];
+    if (af && clean(mv[m][2]) === af[0]) { master.getRange(m + 1, 3).setValue(af[1]); areaFixed++; }                          // (3) エリアの誤記
+    if (NEW_STORES_1217.indexOf(sn) < 0) continue;
+    if (!avg[sn]) { missing.push(sn); continue; }
+    var fCell = master.getRange(m + 1, 6);
+    if (num(fCell.getValue()) !== avg[sn]) { fCell.setValue(avg[sn]); fCell.setNumberFormat("#,##0"); fixed++; }                // (2) 引継ぎ前 月平均
+    var memoNew = "2026-12-17 追加（引継ぎ前 2026/4〜8 の実績あり：過去他社データ）";
+    if (clean(gCell.getValue()) !== memoNew) gCell.setValue(memoNew);
+  }
+  dropCache("stores");
+  return "過去他社データの印 " + marked + " 件／店舗マスタ 月平均 " + fixed + " 件・エリア " + areaFixed + " 件・#ERROR! のメモ " + errFixed + " 件" +
+    (missing.length ? "／実績が見つからない " + missing.join(",") : "") + "：" + out.join("、");
+}
 /* 2026-12-19 菊地さん「南五丁目 BOX の枠数を 15 → 10 に直して」：実機は Keeper 5 ×2 の 10 枠。保存済みの記録から 11〜15 番（すべて空）を外す。
    以後の新しい記録は直前の記録の枠数（10）を引き継ぐ。中身のある枠が 11 番以降にあれば触らない */
 var MINAMI5_FIX_BY = "管理者（枠数 10 に修正）";
@@ -1311,6 +1360,9 @@ function maintenanceOnce_() {
   }
   if (pr.getProperty("ishiharaSales1214At") && !pr.getProperty("ishiharaSales1214LogAt")) {   // 2026-12-14：上の修正が 6 分制限で途中で止まったとき、巡回ログ・部屋別ログの行が消えたまま（削除→追加の間で止まった）になった記録を作り直す
     try { var m12 = rematerializeMissing_(ISHIHARA_FIX_1214.map(function (x) { return x[0]; })); pr.setProperty("ishiharaSales1214LogAt", nowIso() + " " + String(m12).slice(0, 300)); } catch (e) { Logger.log("rematerializeMissing: " + e); }
+  }
+  if (!pr.getProperty("newStoresBench1224At")) {  // 2026-12-24（依頼㉙）：12/17 追加の 3 店に引継ぎ前（2026/4〜8）の実績をつなぐ（過去他社データの印・店舗マスタ F 列の月平均・福岡港店のエリア）
+    try { var m18 = fixNewStoresBench1224_(); pr.setProperty("newStoresBench1224At", nowIso() + " " + String(m18).slice(0, 900)); } catch (e) { Logger.log("fixNewStoresBench1224: " + e); pr.setProperty("newStoresBench1224Err", nowIso() + " " + String(e).slice(0, 300)); }
   }
   if (!pr.getProperty("minami5Slots1219At")) {    // 2026-12-19：菊地さん「南五丁目 BOX の枠数を 15 → 10 に直して」
     try { var m15 = fixMinami5Slots_(); pr.setProperty("minami5Slots1219At", nowIso() + " " + String(m15).slice(0, 300)); } catch (e) { Logger.log("fixMinami5Slots: " + e); pr.setProperty("minami5Slots1219Err", nowIso() + " " + String(e).slice(0, 300)); }
