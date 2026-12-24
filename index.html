@@ -541,6 +541,9 @@ td:first-child{font-family:var(--fs-body)}
 .pk-item:first-child{border-top:0}.pk-item[aria-pressed="true"]{background:var(--gold-wash)}.pk-item:active{background:var(--surface-sunk)}
 .pk-item .nm{flex:1;min-width:0}.pk-item .st{font-size:11px;color:var(--ink-3);white-space:nowrap;font-family:var(--fs-mono)}
 .pk-item.new{color:var(--navy);font-weight:800}.pk-item.clear{color:var(--ink-3);font-weight:500}
+.pk-item.zero{color:var(--ink-3);font-weight:500;font-size:12px;min-height:40px;background:var(--surface-sunk)}.pk-item.zero .st{color:var(--navy);font-weight:700;font-family:inherit}
+.zero-note{margin:0;padding:8px 12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap}.zero-note .chip{flex:none}
+.stk-neg{color:var(--rose)}
 .pk-none{padding:14px 12px;font-size:12px;color:var(--ink-3);line-height:1.5}
 .pk-acts{margin-top:10px}.pk-acts .cf-back{width:100%}
 .pname.none{color:var(--ink-3);font-weight:500}
@@ -1797,7 +1800,7 @@ const NET = { lastErr:"", lastErrAt:0, lastOkAt:0, fails:0, retryT:null, tickT:n
   note(action, t0, bytes, err){ const e={action, ms:Date.now()-t0, bytes, err, at:new Date().toISOString()}; this.log.push(e); if (this.log.length>20) this.log.shift(); if (action==="bootstrap" && !err){ this.bootMs=e.ms; this.bootBytes=bytes; } } };
 /* 起動の記録（2026-11-19 依頼⑮）：各段階の時刻（ページを開いてからの ms）と例外を残す。URL に ?debug=1（または #debug）を付けると画面下に
    そのまま出す（iPhone で「読み込み中…」が終わらないとき、菊地さんがスクショを送れるように）。window.__dbg.BOOT でも見える */
-const APP_BUILD = "2026-12-24c";
+const APP_BUILD = "2026-12-24d";
 const BOOT = { rows:[], on: /[?&#]debug/.test(location.search+location.hash) };
 function bootLog(stage, extra){
   try {
@@ -2467,6 +2470,35 @@ function stockOf(name){
   if (!b.qty && !b.adj && !b.pays) return null;      // 数量が登録されていない景品
   return Math.max(0, b.left);
 }
+/* 依頼㉛（2026-12-24 菊地さん「在庫が 0 の景品はアプリから見づらいので削除して。裏側の管理では残して」）：
+   計算上の在庫が 0 の景品は、アプリの一覧（在庫整理・景品一覧・巡回の景品えらび）に既定では出さない。**データは何も消さない**（景品マスタの行・アプリの登録・
+   巡回記録・在庫会計・発注履歴・スプシの在庫整理タブはそのまま。景品ラボも全部出す）。印も保存しない：在庫から毎回計算するので、追加仕入れ・おかわり・棚卸で 1 以上に戻れば自動でまた出る。
+   例外（在庫 0 でも出す）：いま機械の中にある景品（店舗×機械の直近の記録で部屋／枠に入っている、または記録上の「うち機械の中」が 1 以上）、在庫がマイナスの景品（数え直しが要る）。
+   検索で名前を打ったときは在庫 0 も候補に出す（数え直し・再登録のため）。一覧の下に「在庫 0 の景品 n 件を隠しています［表示する］」 */
+let INMACH_MEMO = {key:null, set:null};
+function prizesInMachines(){                                        // 店舗×機械ごとの直近の記録で、部屋／枠に入っている景品名（まとめ先の名前で）
+  const key = [Store.data.weekly, (Store.data.weekly||[]).length, Store.data.settings, (Store.data.settings||[]).length];
+  if (INMACH_MEMO.key && !INMACH_MEMO.key.some((k,i)=>k!==key[i])) return INMACH_MEMO.set;
+  const last = new Map();
+  (Store.data.weekly||[]).forEach(w=>{ const k=`${w.store}|${w.machine}`; const o=last.get(k); if (!o || String(w.createdAt||"")>String(o.createdAt||"")) last.set(k,w); });
+  const set = new Set();
+  last.forEach(w=>{
+    (w.rooms||[]).forEach(x=>{ const n = clean(x.addPrize)||clean(x.prize); if (!n) return;                                  // 入れ替えたら新しい景品が部屋に入っている
+      const left = (x.before==="" || x.before===null || x.before===undefined) ? null : num(x.before)+num(x.add)-num(x.take);   // 帰るときに部屋に残っていた数（prevStock と同じ式）。空欄（古い記録）は分からないので入っている扱い
+      if (left===null || left>0) set.add(prizeAlias(n)); });
+    (w.slots||[]).forEach(x=>{ const n = clean(x.filled) || ((!x.out && !x.ret) ? clean(x.prize) : ""); if (n) set.add(prizeAlias(n)); });   // 帰るときに枠に入っていた物
+  });
+  INMACH_MEMO = {key, set}; return set;
+}
+function zeroStockHidden(name){
+  name = prizeAlias(clean(name)); if (!name) return false;
+  if (stockOf(name)===null) return false;                           // 数量が登録されていない景品（在庫 —）は隠さない
+  const b = stockBreakdown(name);
+  if (b.left!==0) return false;                                     // 1 以上＝在庫あり／マイナス＝要確認（数え直し）なので出す
+  if (b.inMach>0) return false;                                     // 記録上、機械の中に残っている
+  return !prizesInMachines().has(name);
+}
+const zeroHiddenNote = (n, id, open) => `<p class="hint zero-note">${open ? `在庫 0 の景品 ${n} 件も出しています（ふだんは隠れています）` : `在庫 0 の景品 ${n} 件を隠しています（機械の中の物・マイナスの物は出しています。名前で検索すれば出ます）`} <button type="button" class="chip mini" id="${id}">${open?"隠す":"表示する"}</button></p>`;
 
 /* ========== 4人機のセル ========== */
 function roomCell(rm){
@@ -2922,23 +2954,26 @@ function pickPrize(o){
     <div class="pk-acts"><button type="button" class="cf-back" id="pkClose">${esc(o.cancelLabel||"やめる（変えない）")}</button></div></div>`;
   document.body.appendChild(ov);
   const list=ov.querySelector("#pkList"), q=ov.querySelector("#pkSearch");
-  let done=false;
+  let done=false, showZero=false;                                   // showZero＝在庫 0 の景品も出す（依頼㉛。このシートを開いているあいだだけ）
   const finish = v => { if (done) return; done=true; ov.remove(); o.onPick && o.onPick(v); };
   const cancel = () => { if (done) return; done=true; ov.remove(); o.onCancel && o.onCancel(); };
   const draw = () => {
     const raw = clean(q.value), qq = raw.toLowerCase();
     const ord = orderByHints(o.base||[], F.store);
-    const names = ord.names.filter(n=> !qq || n.toLowerCase().includes(qq));
+    const names0 = ord.names.filter(n=> !qq || n.toLowerCase().includes(qq));
+    const zero = (!qq && !showZero) ? names0.filter(n=> n!==cur && zeroStockHidden(n)) : [];   // 依頼㉛：在庫 0（機械の中・マイナスは除く）は既定では隠す。名前を打てば出る。いま入っている景品は隠さない
+    const names = zero.length ? names0.filter(n=>!zero.includes(n)) : names0;
     const rows = [];
     if (qq && !names.some(n=>n.toLowerCase()===qq)) rows.push(`<button type="button" class="pk-item new" data-pick="${esc(raw)}"><span class="nm">「${esc(raw)}」を新しい名前として使う</span></button>`);
     names.slice(0,80).forEach(n=>{ const st=stockOf(n); rows.push(`<button type="button" class="pk-item" data-pick="${esc(n)}" aria-pressed="${n===cur}"><span class="nm">${esc(n)}${ord.tag(n)}</span><span class="st">${st===null?"":`在庫 ${st}`}</span></button>`); });
-    if (!names.length && !qq) rows.push(`<div class="pk-none">${o.noneHint || "候補がありません。景品タブで景品を登録すると出ます。上の欄に名前を打てばそのまま使えます"}</div>`);
+    if (!names.length && !qq && !zero.length) rows.push(`<div class="pk-none">${o.noneHint || "候補がありません。景品タブで景品を登録すると出ます。上の欄に名前を打てばそのまま使えます"}</div>`);
+    if (zero.length) rows.push(`<button type="button" class="pk-item zero" data-zero="1"><span class="nm">在庫 0 の景品 ${zero.length} 件を隠しています（名前を打てば出ます）</span><span class="st">表示する</span></button>`);
     if (!qq) (o.extras||[]).forEach(x=> rows.push(`<button type="button" class="pk-item ${x.cls||"clear"}" data-pick="${esc(x.value)}"><span class="nm">${esc(x.label)}</span></button>`));
     list.innerHTML = rows.join("");
   };
   q.addEventListener("input", draw);
   q.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); const v=clean(q.value); if (v) finish(v); else q.blur(); } });
-  list.addEventListener("click", e=>{ const b=e.target.closest("[data-pick]"); if (!b) return; finish(b.dataset.pick); });
+  list.addEventListener("click", e=>{ if (e.target.closest("[data-zero]")){ showZero=true; draw(); return; } const b=e.target.closest("[data-pick]"); if (!b) return; finish(b.dataset.pick); });
   ov.querySelector("#pkClose").onclick = cancel;
   ov.addEventListener("click", e=>{ if (e.target===ov) cancel(); });
   draw();
@@ -4565,7 +4600,7 @@ async function savePrize(){
   renderPrizeForm(); updatePzGauge(); render();
 }
 /* ===================== 在庫整理（棚卸）：倉庫＋機械の中の全部を数えて「数えた数」を入れる → 保存で在庫を合わせる ===================== */
-const STK = { v:{}, f:"", q:"", ime:false, t:0 };   // v＝入力中の数（景品名→文字）、f＝機械タイプの絞り込み、q＝検索、ime＝日本語入力の変換中、t＝絞り込みのタイマー
+const STK = { v:{}, f:"", q:"", ime:false, t:0, showZero:false };   // v＝入力中の数（景品名→文字）、f＝機械タイプの絞り込み、q＝検索、ime＝日本語入力の変換中、t＝絞り込みのタイマー、showZero＝在庫 0 の景品も出す（依頼㉛。この画面を開いているあいだだけ）
 /* 景品ごとの在庫の内訳（スプシ「在庫整理」タブと同じ列・同じ式） */
 function stockBreakdown(name){
   name = prizeAlias(name);
@@ -4631,9 +4666,13 @@ function renderStock(){
   { const ae=document.activeElement; if (ae && ae.id!=="stkQ" && el.contains(ae) && ae.matches("input,select,textarea")) return; }
   const rows = stockRows();
   const nq = stkNorm(STK.q);
-  const shown = rows.filter(r=> (!STK.f || r.kind===STK.f || r.kind==="両方") && (!nq || stkNorm(r.name).includes(nq)));
+  const shown0 = rows.filter(r=> (!STK.f || r.kind===STK.f || r.kind==="両方") && (!nq || stkNorm(r.name).includes(nq)));
+  const zero = shown0.filter(r=>zeroStockHidden(r.name));                                  // 依頼㉛：在庫 0（機械の中・マイナスは除く）は既定では隠す。検索中・「表示する」のときは出す
+  const hide = !nq && !STK.showZero && zero.length>0;
+  const shown = hide ? shown0.filter(r=>!zeroStockHidden(r.name)) : shown0;
   const typed = Object.keys(STK.v).filter(k=>STK.v[k]!=="").length;
-  const ct=$("#stkCt"); if (ct) ct.textContent = typed ? `${typed}件 入力中` : `${rows.length}景品`;
+  const zeroAll = STK.showZero ? 0 : rows.filter(r=>zeroStockHidden(r.name)).length;
+  const ct=$("#stkCt"); if (ct) ct.textContent = typed ? `${typed}件 入力中` : `${rows.length-zeroAll}景品`;
   const dif = r => { const v=STK.v[r.name]; if (v===undefined||v==="") return ""; const d = num(v) - (r.calc===null?0:r.calc); return d===0 ? `<span class="stk-dif ok">計算どおり</span>` : `<span class="stk-dif ${d<0?"minus":"plus"}">差 ${d>0?"+":""}${d}（${d<0?"計算より少ない":"計算より多い"}）</span>`; };
   const reAgg = reorderOn(); if (reAgg) SRC.agg = null;   // 在庫が少ない景品に「🔁 おかわり」（依頼⑫。依頼⑯から仕入れアプリへのリンク）
   /* 依頼㉚：上の段（説明・チップ・検索窓）は最初の 1 回だけ作り、あとは一覧と下の段だけ描き直す。
@@ -4653,13 +4692,14 @@ function renderStock(){
   }
   el.querySelector(".stk-rows").innerHTML = `${shown.map(r=>`
       <div class="stk" data-stk="${esc(r.name)}">
-        <div class="stk-nm">${esc(r.name)}<small>${esc(r.kind||"機械タイプ未設定")}${r.set>1?`　・BOX 1枠 ${r.set} こ`:""}</small>${r.merged.length?`<small class="stk-merged">まとめ：${r.merged.map(m=>`${esc(m)}（買った ${stockBreakdownRaw(m).qty}）${ME&&ME.role==="admin"?` <button type="button" class="chip mini stk-split" data-split="${esc(m)}">分ける</button>`:""}`).join("　")}</small>`:""}</div>
+        <div class="stk-nm">${esc(r.name)}<small>${esc(r.kind||"機械タイプ未設定")}${r.set>1?`　・BOX 1枠 ${r.set} こ`:""}${r.calc!==null&&r.calc<0?`　・<b class="stk-neg">在庫がマイナス → 数え直してください</b>`:zeroStockHidden(r.name)?`　・在庫 0（ふだんは隠れています）`:""}</small>${r.merged.length?`<small class="stk-merged">まとめ：${r.merged.map(m=>`${esc(m)}（買った ${stockBreakdownRaw(m).qty}）${ME&&ME.role==="admin"?` <button type="button" class="chip mini stk-split" data-split="${esc(m)}">分ける</button>`:""}`).join("　")}</small>`:""}</div>
         <div class="stk-bd">買った <b>${r.bd.qty}</b>　払出 <b>${r.bd.pays}</b>${r.bd.adj?`　調整 <b>${r.bd.adj>0?"+":""}${r.bd.adj}</b>`:""}　うち機械の中（目安） <b>${r.bd.inMach}</b></div>
         <div class="stk-calc">計算上の在庫（倉庫＋機械） <b>${r.calc===null?"—":r.calc}</b>${r.last?`<small>前回 ${jpDate(String(r.last.createdAt).slice(0,10))} に ${r.last.counted} と数えた</small>`:""}${reAgg?reorderChip(r.name):""}</div>
         <input class="numin stk-in" type="text" inputmode="numeric" maxlength="4" placeholder="数えた数" aria-label="${esc(r.name)} の数えた数" value="${esc(STK.v[r.name]||"")}">
         ${dif(r)}
         <div class="stk-opt">${ME&&ME.role==="admin"&&!r.merged.length?`<button type="button" class="chip mini stk-alias-btn">同じ景品にまとめる…</button>`:""}${r.mine?`<label>機械タイプ <select class="stk-use" aria-label="${esc(r.name)} の機械タイプ">${["カリーノ用","4人機用"].map(u=>`<option value="${u}" ${r.rawUse===u?"selected":""}>${u}</option>`).join("")}</select></label>`:""}<label>BOX 1枠 <input class="stk-set" type="text" inputmode="numeric" maxlength="2" value="${r.set}" aria-label="${esc(r.name)} の BOX 1枠の個数"> こ</label><label><input class="stk-both" type="checkbox" ${r.kind==="両方"?"checked":""}> 両方の機械で使う</label></div>
-      </div>`).join("") || `<p class="hint" style="padding:10px 12px">${nq?`「${esc(STK.q.trim())}」に当てはまる景品がありません`:"該当する景品がありません"}</p>`}`;
+      </div>`).join("") || `<p class="hint" style="padding:10px 12px">${nq?`「${esc(STK.q.trim())}」に当てはまる景品がありません`:`該当する景品がありません${hide?"（在庫 0 の景品は隠れています）":""}`}</p>`}
+    ${hide ? zeroHiddenNote(zero.length, "stkZero", false) : (STK.showZero && zero.length ? zeroHiddenNote(zero.length, "stkZero", true) : "")}`;   // 依頼㉛：一覧の下に「在庫 0 の景品 n 件を隠しています［表示する］」
   el.querySelector(".stk-foot").innerHTML = `<button type="button" class="save" id="stkSave" ${typed?"":"disabled"}>数えた分を保存（${typed} 件）</button>
       ${typed?`<button type="button" class="chip mini" id="stkClear">入力を消す</button>`:""}
       ${ME&&ME.role==="admin"?`<button type="button" class="chip" id="stkApply" style="align-self:stretch;justify-content:center">📗 景品マスタ(いじる用) を 景品マスタ へ反映（管理者）</button><p class="hint" style="margin:0">いじる用で直した 機械タイプ・買った数量 を景品マスタに写し、いじる用から消した行は景品マスタからも消します。先に内容の一覧が出ます。</p>`:""}`;
@@ -4698,9 +4738,16 @@ async function applyCleanup(){
   } catch(e){ alert(errMsg(e)); }
   finally { if (b) b.disabled=false; render(); }
 }
+let PZ_SHOW_ZERO = false;                                                 // 依頼㉛：景品一覧で在庫 0 の景品も出す（開いているあいだだけ）
 function renderPrizeList(){
-  const rows = Store.rows("prizes").filter(r=>staffOf(r)===me());        // 担当（わたし）の分だけ
-  const sheetOnly = allPrizes().filter(p=>p._sheet);
+  const rowsAll = Store.rows("prizes").filter(r=>staffOf(r)===me());     // 担当（わたし）の分だけ
+  const sheetAll = allPrizes().filter(p=>p._sheet);
+  const zeroNames = new Set(rowsAll.concat(sheetAll).map(r=>r.name).filter(n=>zeroStockHidden(n)));   // 依頼㉛：在庫 0（機械の中・マイナスは除く）は既定では隠す。データは消さない
+  const hideZ = !PZ_SHOW_ZERO && zeroNames.size>0;
+  const rows = hideZ ? rowsAll.filter(r=>!zeroNames.has(r.name)) : rowsAll;
+  const sheetOnly = hideZ ? sheetAll.filter(r=>!zeroNames.has(r.name)) : sheetAll;
+  const zeroNote = hideZ ? zeroHiddenNote(zeroNames.size, "pzZero", false) : (PZ_SHOW_ZERO && zeroNames.size ? zeroHiddenNote(zeroNames.size, "pzZero", true) : "");
+  const zeroTag = name => (zeroNames.has(name) ? `<span class="tag">在庫 0（ふだんは隠れています）</span>` : "");
   // 同じ品名の行がシートに複数あるとき（発注送信時の自動追加が重なった等）は「重複？」を出す
   const dupN = {}; sheetOnly.forEach(p=>{ const k=normName(p.name); dupN[k]=(dupN[k]||0)+1; });
   // おかわり・追加仕入れで同名の行が増えるのは正しい（2026-11-12 の決まり：同じ品名の行の合計＝在庫）。その景品は「追加仕入れ」と出す（2026-11-19 依頼⑫）
@@ -4710,7 +4757,7 @@ function renderPrizeList(){
   const reAgg = reorderOn(); if (reAgg) SRC.agg = null;
   $("#pzCt").textContent = `${me()} ${rows.length}件` + (sheetOnly.length ? `＋シート${sheetOnly.length}件` : "") + (dupGroups ? `　⚠ 重複 ${dupGroups}組` : "");
   const el=$("#pzList");
-  if(!rows.length && !sheetOnly.length){ el.innerHTML=`<div class="empty"><b>🎁</b>景品を登録すると、原価率の自動計算と巡回ログのチップに出てきます。</div>`; return; }
+  if(!rows.length && !sheetOnly.length){ el.innerHTML=(zeroNames.size ? "" : `<div class="empty"><b>🎁</b>景品を登録すると、原価率の自動計算と巡回ログのチップに出てきます。</div>`) + zeroNote; return; }
   const sheetHtml = sheetOnly.length ? `
     <div class="xhead" style="border-top:1px solid var(--line)"><span class="nm">📗 スプレッドシートの景品マスタ</span><span class="ct">${sheetOnly.length}件・${esc(sheetStamp())} 取り込み</span></div>
     <div class="xwhere">クレーンゲーム日報の「景品マスタ」タブにある景品です（直接入力・アプリから転記・仕入れ想定商品からの自動追加）。ここでは編集できません。シート側で直してください。</div>
@@ -4723,11 +4770,11 @@ function renderPrizeList(){
           ${r.stock!==null&&r.stock!==undefined&&r.stock!==""?`<span class="pill ${num(r.stock)>0?"flat":"bad"}">残り ${num(r.stock)}${num(r.qty)>0?`／${num(r.qty)}個`:"個"}</span>`:""}
           ${r.memo?`<span class="tag">${esc(r.memo).slice(0,40)}</span>`:""}
           <span class="tag sent">📗 シート</span>
-          ${dupTag(r.name)}${reAgg?reorderChip(r.name):""}
+          ${dupTag(r.name)}${zeroTag(r.name)}${reAgg?reorderChip(r.name):""}
         </div>
       </div>
     </div>`).join("")}` : "";
-  if(!rows.length){ el.innerHTML = sheetHtml; return; }
+  if(!rows.length){ el.innerHTML = sheetHtml + zeroNote; return; }
   const used = {}, refill = refillUsed();
   Store.data.weekly.forEach(r=>{
     (r.rooms||[]).forEach(x=>{ if (x.prize && x.pays) used[x.prize]=(used[x.prize]||0)+num(x.pays); });
@@ -4747,12 +4794,12 @@ function renderPrizeList(){
           <span class="pill ${exp===null?"flat":stt}">原価率 ${rate}${r.rateN&&!free?`＝1／${r.rateN}`:""}</span>
           ${num(r.qty)>0?`<span class="pill ${Math.max(0,num(r.qty)-(refill[r.name]||0))>0?"flat":"bad"}">残り ${Math.max(0,num(r.qty)-(refill[r.name]||0))}／${num(r.qty)}個</span>`:""}
           ${used[r.name]?`<span class="tag">払出 ${used[r.name]}個</span>`:""}
-          <span class="tag ${r.sentAt?"sent":"todo"}">${r.sentAt?"転記済":"未転記"}</span>${reAgg?reorderChip(r.name):""}
+          <span class="tag ${r.sentAt?"sent":"todo"}">${r.sentAt?"転記済":"未転記"}</span>${zeroTag(r.name)}${reAgg?reorderChip(r.name):""}
         </div>
       </div>
       ${delBtn("prizes",r)}
     </div>`;
-  }).join("") + sheetHtml;
+  }).join("") + sheetHtml + zeroNote;
 }
 
 /* ===================== 経費 ===================== */
@@ -6235,6 +6282,7 @@ function wire(){
           if (await Store.update("prizes", r.pid, {use:u})) toast(`${name}：機械タイプを「${u}」に直しました（景品マスタも）`); render(); return; }
       });
       el.addEventListener("click", async e=>{ const c=e.target.closest("[data-stkf]"); if (c){ STK.f=c.dataset.stkf; renderStock(); return; }
+        const zb=e.target.closest("#stkZero"); if (zb){ zb.blur(); STK.showZero=!STK.showZero; renderStock(); return; }   // blur：入力中は一覧を作り直さない仕組みを通すため                    // 依頼㉛：在庫 0 の景品を 表示する／隠す
         const ab=e.target.closest(".stk-alias-btn"); if (ab){                                       // 2026-12-17：まとめ先の選択肢（全景品）は押したときだけ作る（以前は 270 行 × 270 候補を毎回描いていて重かった）
           const row=ab.closest(".stk"), name=row ? row.dataset.stk : ""; const rows=stockRows();
           const sel=document.createElement("select"); sel.className="stk-alias"; sel.setAttribute("aria-label", `${name} をまとめる先`);
@@ -6250,6 +6298,8 @@ function wire(){
     PHOTO_TARGET=b.dataset.addph; PHOTO_KIND=b.dataset.kind||"before"; $("#photoIn").click();
   });
 
+  // 依頼㉛：景品一覧の「在庫 0 の景品 n 件を隠しています［表示する］」
+  document.addEventListener("click", e=>{ if (e.target.closest("#pzZero")){ PZ_SHOW_ZERO=!PZ_SHOW_ZERO; renderPrizeList(); } });
   // 削除（各リスト共通）
   let armed=null, armedT;
   document.addEventListener("click", e=>{
@@ -6353,7 +6403,7 @@ Store.init().then(()=>{ if (Store.mode!=="cloud") renderStaged(); }).catch(e=>{ 
 PQ.init().then(()=>{ renderSendBar(); renderLogList(); pump(true); });
 window.addEventListener("online", ()=>pump(true));
 if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__dbg = {labAgg, prizeIntervals, bossHp, STORES, Store, F, validateVisit, startEdit, stockOf, todayStr, 
-  get PHOTOS(){ return PHOTOS; }, get PHOTO_BUSY(){ return PQ.inflight; }, get EDIT(){ return EDIT; }, get R(){ return R; }, counterPlays, ctrDiff, salesDelta, signOut, NET, BOOT, get PIN(){ return PIN; }, get ME(){ return ME; }, canSource, ensureTab, PQ:()=>PQ.items.map(i=>({id:i.recId,kind:i.kind,tries:i.tries,h:(i.h||"").slice(0,6)})), OUTBOX:()=>OUTBOX.map(o=>({cid:o.cid,m:o.rec.machine,tries:o.tries,err:o.err})), pump, dataIssues, me, staffOf, photoCheckOf, photoCheckIsIssue, get PHOTO_CHECKS(){ return PHOTO_CHECKS; }};   // ローカル検証用（Playwright から中身を見る）
+  get PHOTOS(){ return PHOTOS; }, get PHOTO_BUSY(){ return PQ.inflight; }, get EDIT(){ return EDIT; }, get R(){ return R; }, counterPlays, ctrDiff, salesDelta, signOut, NET, BOOT, get PIN(){ return PIN; }, get ME(){ return ME; }, canSource, ensureTab, PQ:()=>PQ.items.map(i=>({id:i.recId,kind:i.kind,tries:i.tries,h:(i.h||"").slice(0,6)})), OUTBOX:()=>OUTBOX.map(o=>({cid:o.cid,m:o.rec.machine,tries:o.tries,err:o.err})), pump, dataIssues, me, staffOf, photoCheckOf, photoCheckIsIssue, get PHOTO_CHECKS(){ return PHOTO_CHECKS; }, zeroStockHidden, prizesInMachines, stockBreakdown};   // ローカル検証用（Playwright から中身を見る）
 
 
 })();
