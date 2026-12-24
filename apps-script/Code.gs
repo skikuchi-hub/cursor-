@@ -23,7 +23,7 @@ var TZ = "Asia/Tokyo";
 var MY_STORES = ["博多東平尾1丁目店", "博多竹下2丁目店", "福岡平尾山荘通り店", "福大工学部前店", "福岡下山門通り店", "筑紫野通比恵町店", "博多区南五丁目店", "福岡港店"];   // 2026-12-17：ファミマ 3 店を追加
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-24a";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-24b";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -2501,7 +2501,7 @@ function isTaxExVendor_(v) { return TAX_EX_VENDOR_RE.test(String(v || "")); }
 /* すでに 0 円（単価不明の扱い）で入っている景品を「無料」に直す（依頼㉘）。菊地さんが「それは無料」と答えた品名を FREE_FIX に入れて push すると、
    maintenanceOnce_ が一度だけ実行する（ScriptProperties freeFixList＝実行した品名の一覧、freeFixAt＝結果）。一覧を増やせばその分だけまた動く。
    景品マスタ：同名の行の D 列を 0、メモに「無料（0円）」。_app_db の prizes：free:true・cost 0・costIn 0・メモ。景品実績も作り直す。再実行しても同じ */
-var FREE_FIX = [];   // 例：["まっくろモンスター", "ちいかわツリー"]
+var FREE_FIX = ["まっくろモンスター", "ちいかわツリー"];   // 2026-12-24 菊地さん「無料」（まっくろモンスター 単価 0・ちいかわツリー 単価 1 円 → 0）
 function markFreePrizes_() {
   if (!FREE_FIX.length) return "対象なし";
   var ps = ss().getSheetByName("景品マスタ"); if (!ps) return "景品マスタなし";
