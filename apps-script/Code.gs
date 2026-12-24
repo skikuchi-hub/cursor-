@@ -26,7 +26,7 @@ var STORE_ALIASES = { "筑紫通比恵町店": "筑紫野通比恵町店", "博�
 function canonStore_(name) { var n = clean(name); return STORE_ALIASES[n] || n; }
 
 /* ===================== 入口 ===================== */
-var CODE_BUILD = "2026-12-24c";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
+var CODE_BUILD = "2026-12-24d";   // 動いているコードの版。ウェブアプリの URL を開くと JSON で出る
 function doGet(e) {
   var p = PropertiesService.getScriptProperties().getProperties();
   var viaLoader = (typeof LOADER_BUILD !== "undefined");   // Loader.gs 経由で動いているか（本物のコードは GitHub から読み込み）
@@ -1370,6 +1370,9 @@ function maintenanceOnce_() {
   if (!pr.getProperty("boxMemo1221At")) {         // 2026-12-21（依頼㉗）：BOX のメモ（auto）の「出 ○○1」を「出 ○○ 1枠（3こ）」に。_app_db と巡回ログのメモ列を書き換える（1 回 150 秒まで、残りは次回）
     try { var m17 = fixBoxAutoMemo_(150000); pr.setProperty(m17.done ? "boxMemo1221At" : "boxMemo1221Progress", nowIso() + " " + String(m17.msg).slice(0, 900)); } catch (e) { Logger.log("fixBoxAutoMemo: " + e); pr.setProperty("boxMemo1221Err", nowIso() + " " + String(e).slice(0, 300)); }
   }
+  if (!pr.getProperty("zeroStock1224At")) {     // 2026-12-24（依頼㉜）：在庫がマイナスの 2 景品（たまごっちみずいろ・ちいかわバスフィズ）を菊地さん確認「実際の在庫 0」で「数えた数 0」の棚卸 1 件にする
+    try { var m19 = fixZeroStock1224_(); pr.setProperty("zeroStock1224At", nowIso() + " " + String(m19).slice(0, 900)); } catch (e) { Logger.log("fixZeroStock1224: " + e); pr.setProperty("zeroStock1224Err", nowIso() + " " + String(e).slice(0, 300)); }
+  }
   if (!pr.getProperty("minami5Pika1221At")) {     // 2026-12-21（依頼㉖）：南五丁目 BOX のピカチュウセレクションは 1 枠 1 こ → 保存済みの記録の個数・原価を直す
     try { var m16 = fixMinami5Pikachu_(); pr.setProperty("minami5Pika1221At", nowIso() + " " + String(m16).slice(0, 900)); } catch (e) { Logger.log("fixMinami5Pikachu: " + e); pr.setProperty("minami5Pika1221Err", nowIso() + " " + String(e).slice(0, 300)); }
   }
@@ -2583,6 +2586,37 @@ function markFreePrizes_() {
   });
   if (done.length) { dropCache("sheet_master"); markMetricsDirty_(); try { rebuildStock(); } catch (e) { Logger.log("rebuildStock: " + e); } try { rebuildPrizeStats(); } catch (e) { Logger.log("rebuildPrizeStats: " + e); } }
   var msg = done.length ? "無料（0円）に直した：" + done.join("、") : "変更なし（すでに無料）";
+  Logger.log(msg); return msg;
+}
+/* 在庫がマイナスの景品を「数えた数 0」で在庫 0 に合わせる（依頼㉜）。菊地さんが「実際の在庫 0」と確認した品名を ZERO_FIX_1224.names に入れて push すると、
+   maintenanceOnce_ が一度だけ（ScriptProperties zeroStock1224At、失敗時 zeroStock1224Err）、アプリの在庫整理で「数えた数 0」を入れて保存したのと同じ形の
+   棚卸の記録（collection "stock"、items[]（name／kind／counted 0／computed＝計算上の在庫／delta）、kind "棚卸"、basis "total"）を 1 件だけ _app_db に書く。
+   日付＝実行日、担当（by／staff）＝菊地翔平、メモ＝「菊地さん確認：在庫 0（2026-12-24）」、印 fix:"zeroStock1224"。
+   景品マスタ・巡回記録は触らない。書いたあと在庫整理タブ（rebuildStock）と在庫会計（rebuildStockAcct）を作り直す。
+   印の付いた記録がすでにあれば何もしない（再実行しても二重にならない）。計算上の在庫がすでに 0 の景品・在庫の表に無い景品は入れず結果に残す */
+var ZERO_FIX_1224 = { names: ["たまごっちみずいろ", "ちいかわバスフィズ"], by: "菊地翔平", memo: "菊地さん確認：在庫 0（2026-12-24）", tag: "zeroStock1224" };
+function fixZeroStock1224_() {
+  var T = ZERO_FIX_1224, docs = readAllDocs();
+  var done = (docs.stock || []).filter(function (d) { return d.fix === T.tag; });
+  if (done.length) return "直し済み（棚卸 " + done.map(function (d) { return d.id; }).join(",") + "）";
+  var table = stockTable_(docs), byKey = {}; table.forEach(function (t) { byKey[t.key] = t; });
+  var items = [], skipped = [];
+  T.names.forEach(function (n) {
+    var t = byKey[normKey_(n)];
+    if (!t) { skipped.push(n + "：在庫の表に無い"); return; }
+    if (t.left === 0) { skipped.push(t.name + "：すでに 0"); return; }
+    items.push({ name: t.name, kind: t.kind, counted: 0, computed: t.left, delta: 0 - t.left });   // アプリ saveStock と同じ項目
+  });
+  if (!items.length) return "対象なし（" + skipped.join("、") + "）";
+  var now = nowIso();
+  var rec = { items: items, memo: T.memo, kind: "棚卸", date: now.slice(0, 10), basis: "total", fix: T.tag, createdAt: now, by: T.by, staff: T.by, sentAt: now };
+  var id = newId();
+  dbSheet().appendRow(["stock", id, rec.createdAt, now, T.by, JSON.stringify(rec)]);
+  bumpDbVersion_(); markMetricsDirty_();
+  try { rebuildStock(); } catch (e) { Logger.log("rebuildStock: " + e); }
+  try { rebuildStockAcct(); } catch (e) { Logger.log("rebuildStockAcct: " + e); }
+  var msg = "棚卸 1 件（" + id + "・" + rec.date + "・" + T.by + "）：" + items.map(function (i) { return i.name + " 計算 " + i.computed + " → 数えた 0（調整 " + (i.delta > 0 ? "+" : "") + i.delta + "）"; }).join("、") +
+            (skipped.length ? "／入れなかった：" + skipped.join("、") : "");
   Logger.log(msg); return msg;
 }
 function taxIn_(c) { return Math.round(num(c) * (1 + TAX_RATE)); }                       // 税抜 → 税込（四捨五入）
